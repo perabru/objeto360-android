@@ -1,6 +1,6 @@
 # Marcos da construção do Objeto360
 
-Acompanhe seu próprio aplicativo desde o primeiro registro até o APK instalado. A pasta `android/` concentra o projeto que você abre no Android Studio; `docs/` guarda observações, parâmetros e evidências. No arquivo didático com o histórico da referência, cada tag identifica um estado reconstruível. No seu repositório, crie as suas tags somente quando o comportamento correspondente puder ser demonstrado.
+Acompanhe seu próprio aplicativo desde o primeiro registro até o APK instalado. Na versão atual, a raiz do repositório abre como projeto Gradle, `app/` contém o módulo executável e `docs/` guarda observações, parâmetros e evidências. Os quatro marcos históricos até `v1.0.0` usam o layout anterior. Ao abrir uma dessas versões no Studio, selecione a subpasta `android/`. No arquivo didático com o histórico da referência, cada tag identifica um estado reconstruível. No seu repositório, crie as suas tags somente quando o comportamento correspondente puder ser demonstrado.
 
 | Marco de referência | O que abre ou roda no Studio | Evidência que você produz |
 | --- | --- | --- |
@@ -11,7 +11,7 @@ Acompanhe seu próprio aplicativo desde o primeiro registro até o APK instalado
 
 ## Consulte uma versão anterior preservando sua autoria
 
-Trabalhe em uma cópia separada da referência e siga o método de abertura fornecido com seu histórico didático. Quando a IDE reconhecer esse histórico, abra **Git → Log**, pesquise a tag e leia a lista de arquivos alterados. O menu **Compare with Current** permite inspecionar mudanças sem alterar a área de trabalho. Para experimentar o código daquele marco, trabalhe na cópia de consulta e crie nela uma branch local baseada na tag, por exemplo `ensaio/motor`. Ao terminar, volte à sua pasta de autoria. Seus commits, PRs, chaves e releases pertencem ao seu repositório.
+No [guia de abertura e histórico](../README.md), veja como criar uma cópia separada de um marco com `git worktree`. Quando a IDE reconhecer esse histórico, abra **Git → Log**, pesquise a tag e leia a lista de arquivos alterados. O menu **Compare with Current** permite inspecionar mudanças sem alterar a área de trabalho. Para experimentar o código daquele marco, trabalhe na cópia de consulta e crie nela uma branch local baseada na tag, por exemplo `ensaio/motor`. Ao terminar, volte à sua pasta de autoria. Seus commits, PRs, chaves e releases pertencem ao seu repositório.
 
 ## Entregas aula por aula
 

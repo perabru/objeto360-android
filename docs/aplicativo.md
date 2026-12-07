@@ -4,7 +4,7 @@ Aponte o celular para uma peça sobre uma base giratória. Você registra oito f
 
 ## Abra e execute
 
-1. Extraia o pacote completo. No Android Studio, escolha **Open** e selecione a pasta que contém `settings.gradle.kts` e `gradlew`. Se o Studio perguntar sobre o Gradle, use o **Gradle Wrapper** do projeto.
+1. Clone o repositório no Android Studio ou extraia o ZIP e use **Open**. A pasta a abrir é a raiz que contém `settings.gradle.kts`, `gradlew` e `app/`. Para atualizar um clone antigo, consulte as [instruções de importação](../README.md). Se o Studio perguntar sobre o Gradle, use o **Gradle Wrapper** do projeto.
 2. Em **SDK Manager**, instale **Android SDK Platform 35**. Em **Settings → Build, Execution, Deployment → Build Tools → Gradle**, selecione o JDK 17 para o Gradle. O projeto usa Gradle 8.9, Android Gradle Plugin 8.7.3 e Kotlin 2.1.20. A primeira sincronização precisa de acesso aos repositórios de dependências.
 3. Em **Device Manager**, crie um dispositivo virtual com Android 8.0 (API 26) ou posterior e gráficos em modo automático. Outra opção é conectar um celular com depuração USB e aceitar o pareamento no aparelho.
 4. Selecione o dispositivo e a configuração **app**, depois clique em **Run ▶**. A tela inicial mostra **Objeto360**, **Sessão** e **Oito vistas**. A permissão de câmera aparece ao tocar em **Abrir câmera**. A reconstrução e a exportação funcionam offline.
