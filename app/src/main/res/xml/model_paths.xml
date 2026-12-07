@@ -1,1 +1,4 @@
-<paths><files-path name="modelos" path="modelos/" /></paths>
+<paths>
+    <files-path name="modelos" path="modelos/" />
+    <files-path name="filmagens" path="filmagens/" />
+</paths>

@@ -28,12 +28,15 @@ import java.util.Date
 import java.util.concurrent.Executors
 
 class MainActivity : ComponentActivity() {
-    private val ink = 0xff173833.toInt()
-    private val faded = 0xff48665e.toInt()
-    private val teal = 0xff0b6a5f.toInt()
-    private val pale = 0xffe1eee8.toInt()
-    private val paper = 0xfff3f6ef.toInt()
+    private val ink = 0xfff4efff.toInt()
+    private val faded = 0xffbdb8d9.toInt()
+    private val violet = 0xffbc7aff.toInt()
+    private val pale = 0xff343150.toInt()
+    private val paper = 0xff100e20.toInt()
     private val white = 0xffffffff.toInt()
+    private val panel = 0xff201c34.toInt()
+    private val blue = 0xff8abaff.toInt()
+    private val yellow = 0xffffe178.toInt()
     private val pool = Executors.newSingleThreadExecutor()
     private lateinit var store: SessionStore
     private lateinit var capture: CaptureController
@@ -58,6 +61,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var photoPair: LinearLayout
     private lateinit var sessionButtons: LinearLayout
     private lateinit var settingsBtn: Button
+    private lateinit var filmBtn: Button
     private lateinit var angleTitle: TextView
     private lateinit var cameraControls: LinearLayout
     private val angles = mutableListOf<Button>()
@@ -95,21 +99,42 @@ class MainActivity : ComponentActivity() {
         screen = column().apply { setPadding(dp(14),dp(20),dp(14),dp(18)) }
         scroll.addView(screen)
         setContentView(scroll)
-        screen.addView(label("BANCADA DE CAPTURA",12,teal,true))
-        screen.addView(label("Objeto360",34,ink,true))
-        screen.addView(label("Monte um modelo com oito silhuetas. Comece pelo exemplo ou fotografe uma peça sobre uma base giratória.",16,faded))
+        screen.addView(label("OBJETO360",12,blue,true))
+        screen.addView(label("Bancada",34,ink,true))
+        screen.addView(label("Revise as oito vistas, gere o modelo e exporte a peça em 3D.",16,faded))
         val home = card("Sessão")
         sessionTitle = label("",18,ink,true).also { home.addView(it) }
         details = label("",14,faded).also { home.addView(it) }
         sessionButtons = column().also { home.addView(it) }
-        sessionButtons.addView(button("Experimentar exemplo",true) { closeCamera(); store.example() })
-        row(sessionButtons,button("Nova captura") { closeCamera(); store.start() },button("Retomar sessão") { history() })
-        feedback = label("",15,teal,true).also {
+        sessionButtons.addView(button("Câmera automática",true) {
+            closeCamera()
+            startActivity(Intent(this, FilmActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra("nova-filmagem", true))
+            finish()
+        })
+        sessionButtons.addView(button("Experimentar exemplo") { closeCamera(); store.example() })
+        row(sessionButtons,button("Fotos manuais") { closeCamera(); store.start() },button("Retomar sessão") { history() })
+        sessionButtons.addView(button("Filmagens salvas") {
+            val clips = store.filmHistory()
+            if (clips.isEmpty()) {
+                store.info("Sua primeira filmagem aparecerá aqui depois da gravação.")
+            } else {
+                val format = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.MEDIUM)
+                val labels = clips.map { format.format(Date(it.lastModified())) }.toTypedArray()
+                AlertDialog.Builder(this).setTitle("Filmagens salvas").setItems(labels) { _, i ->
+                    FilmPlaybackActivity.open(this, clips[i])
+                }.setNegativeButton("Voltar", null).show()
+            }
+        })
+        filmBtn = button("Ver filmagem desta sessão") {
+            val file = store.state.value?.session?.let(store::filmFile) ?: return@button
+            FilmPlaybackActivity.open(this, file)
+        }.also { home.addView(it) }
+        feedback = label("",15,yellow,true).also {
             it.accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
             home.addView(it)
         }
         val captureCard = card("Oito vistas")
-        captureCard.addView(label("Mantenha o celular fixo e nivelado. Gire somente a base, 45° por vez, em sentido anti-horário visto de cima. Uma marca voltada à lente em 0° deve aparecer à direita em 90°.",15,faded))
+        captureCard.addView(label("Selecione um ângulo para conferir o contorno. Se precisar refazer uma vista, mantenha o celular fixo e gire a peça até a marca indicada.",15,faded))
         for (r in 0..1) {
             val strip = LinearLayout(this)
             for (c in 0..3) {
@@ -225,6 +250,7 @@ class MainActivity : ComponentActivity() {
         val s = state.session
         val free = !state.busy && capture.stage !in setOf(CaptureStage.TAKING,CaptureStage.OPENING)
         enableTree(sessionButtons,free)
+        filmBtn.visibility = if (store.filmFile(s) != null) View.VISIBLE else View.GONE
         angles.forEach { it.isEnabled = free }
         cameraFrame.visibility = if (!s.synthetic && capture.stage != CaptureStage.CLOSED) View.VISIBLE else View.GONE
         cameraControls.visibility = if (s.synthetic) View.GONE else View.VISIBLE
@@ -337,16 +363,16 @@ class MainActivity : ComponentActivity() {
     private fun card(title: String): LinearLayout {
         val c = column().apply {
             setPadding(dp(15),dp(13),dp(15),dp(13))
-            background = GradientDrawable().apply { setColor(white); cornerRadius=dp(14).toFloat(); setStroke(dp(1),pale) }
+            background = GradientDrawable().apply { setColor(panel); cornerRadius=dp(14).toFloat(); setStroke(dp(1),pale) }
         }
         screen.addView(c,LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(14) })
         c.addView(label(title,23,ink,true).apply { ViewCompat.setAccessibilityHeading(this,true) })
         return c
     }
     private fun styleButton(b: Button, primary: Boolean) {
-        val bg = if (primary) teal else pale
-        b.backgroundTintList = ColorStateList(arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf()),intArrayOf(0xffe5e9e4.toInt(),bg))
-        b.setTextColor(ColorStateList(arrayOf(intArrayOf(-android.R.attr.state_enabled),intArrayOf()),intArrayOf(0xff62706b.toInt(),if (primary) white else ink)))
+        val bg = if (primary) violet else pale
+        b.backgroundTintList = ColorStateList(arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf()),intArrayOf(0xff302b40.toInt(),bg))
+        b.setTextColor(ColorStateList(arrayOf(intArrayOf(-android.R.attr.state_enabled),intArrayOf()),intArrayOf(0xffa9a0b8.toInt(),if (primary) paper else ink)))
     }
     private fun button(name: String,primary: Boolean = false,onTap: () -> Unit) = Button(this).apply {
         text=name; isAllCaps=false; textSize=15f; minHeight=dp(48); minWidth=0; minimumWidth=0

@@ -45,7 +45,7 @@ object VistaImagem {
     }
     fun foto(vista: Vista): Bitmap = Bitmap.createBitmap(vista.pixels, vista.largura, vista.altura, Bitmap.Config.ARGB_8888)
     fun silhueta(mascara: Mascara): Bitmap {
-        val pixels = IntArray(mascara.pixels.size) { if (mascara.pixels[it]) 0xff11796d.toInt() else 0xfff0f4ed.toInt() }
+        val pixels = IntArray(mascara.pixels.size) { if (mascara.pixels[it]) 0xffb879ff.toInt() else 0xff151329.toInt() }
         return Bitmap.createBitmap(pixels, mascara.largura, mascara.altura, Bitmap.Config.ARGB_8888)
     }
 }

@@ -1,13 +1,13 @@
 # Objeto360 para Android
 
-Aponte o celular para uma peça sobre uma base giratória. Você registra oito fotos, compara cada contorno com a foto e gera uma superfície no próprio aparelho. O exemplo sintético permite percorrer esse caminho no emulador antes de preparar a bancada. O projeto usa Kotlin, CameraX e OpenGL ES.
+Aponte o celular para uma peça sobre uma base giratória. A câmera grava um MP4 e extrai oito vistas em intervalos guiados. Você compara os contornos e gera a superfície no próprio aparelho. O exemplo sintético permite percorrer esse caminho no emulador antes de preparar a bancada. O projeto usa Kotlin, CameraX e OpenGL ES.
 
 ## Abra e execute
 
 1. Clone o repositório no Android Studio ou extraia o ZIP e use **Open**. A pasta a abrir é a raiz que contém `settings.gradle.kts`, `gradlew` e `app/`. Para atualizar um clone antigo, consulte as [instruções de importação](../README.md). Se o Studio perguntar sobre o Gradle, use o **Gradle Wrapper** do projeto.
 2. Em **SDK Manager**, instale **Android SDK Platform 35**. Em **Settings → Build, Execution, Deployment → Build Tools → Gradle**, selecione o JDK 17 para o Gradle. O projeto usa Gradle 8.9, Android Gradle Plugin 8.7.3 e Kotlin 2.1.20. A primeira sincronização precisa de acesso aos repositórios de dependências.
 3. Em **Device Manager**, crie um dispositivo virtual com Android 8.0 (API 26) ou posterior e gráficos em modo automático. Outra opção é conectar um celular com depuração USB e aceitar o pareamento no aparelho.
-4. Selecione o dispositivo e a configuração **app**, depois clique em **Run ▶**. A tela inicial mostra **Objeto360**, **Sessão** e **Oito vistas**. A permissão de câmera aparece ao tocar em **Abrir câmera**. A reconstrução e a exportação funcionam offline.
+4. Selecione o dispositivo e a configuração **app**, depois clique em **Run ▶**. O visor abre diretamente e pede permissão para usar a câmera na primeira execução. A gravação silenciosa começa assim que a câmera fica disponível. A reconstrução e a exportação funcionam offline.
 
 ### Pelo terminal do Android Studio
 
@@ -27,21 +27,29 @@ O resumo dos testes fica em `app/build/reports/tests/testDebugUnitTest/index.htm
 
 ## Primeira experiência no emulador
 
-1. Toque em **Experimentar exemplo**. A sessão recebe o nome **Exemplo sintético**. O aparelho desenha duas caixas, com a caixa superior deslocada, sob oito ângulos. As oito silhuetas desse conjunto passam por validação automática e chegam confirmadas.
-2. Alterne entre **0°** e **90°**. Observe como muda o contorno da caixa superior e como a máscara verde acompanha as duas peças. Selecione **Gerar modelo**.
+1. Toque em **Bancada** e depois em **Experimentar exemplo**. A sessão recebe o nome **Exemplo sintético**. O aparelho desenha duas caixas, com a caixa superior deslocada, sob oito ângulos. As oito silhuetas desse conjunto passam por validação automática e chegam confirmadas.
+2. Alterne entre **0°** e **90°**. Observe como muda o contorno da caixa superior e como a máscara roxa acompanha as duas peças. Selecione **Gerar modelo**.
 3. Ao terminar, toque em **Inspecionar em 3D**. Arraste para girar a peça e aproxime dois dedos para mudar o zoom. O canto deslocado ajuda a distinguir frente e lateral. Os pequenos degraus da superfície vêm da grade usada na reconstrução.
 4. Feche a prévia, toque em **Exportar arquivo**, escolha **OBJ** e selecione uma pasta. Repita para **STL** e **GLB**. O compartilhamento abre o seletor de aplicativos do Android e concede ao destino acesso ao arquivo escolhido.
 5. Para testar uma escala conhecida, abra **Ajustar silhueta e escala**, informe **50** no campo de altura em milímetros e gere novamente. O OBJ passa a ter altura de 50 unidades numéricas em mm. A altura correspondente no GLB é 0,05 m. A apresentação em tela reenquadra a malha para o espaço disponível.
 
-## Faça a sua captura
+## Filme a volta
+
+Prepare a bancada antes de abrir o app. Após o indicador **GRAVANDO**, há quatro segundos para centralizar a peça. A primeira posição é 0°. Em cada posição seguinte, o visor indica quando girar e quando segurar a base. Deixe-a parada na segunda metade de cada intervalo de cinco segundos. O aplicativo seleciona um quadro dessa pausa. O ângulo mostrado corresponde à marca que você deve alinhar na base. A câmera não mede a rotação da peça.
+
+A tomada completa dura aproximadamente 44 segundos. O visor deve acompanhar toda a peça, com margem. Ao terminar, a bancada apresenta as oito imagens. Se elas parecerem iguais ou algum contorno tocar a borda, confira esse ângulo e refaça a vista se necessário. Use **Ver filmagem desta sessão** para rever o giro.
+
+Para parar antes, toque em **Parar e salvar**. A gravação também é finalizada ao deixar a tela. Use **Ver filmagem → Salvar MP4** para copiar o clipe para uma pasta escolhida por você. Para rever tomadas anteriores, inclusive trechos parciais, use **Bancada → Filmagens salvas**. As sessões de reconstrução ficam em **Retomar sessão**.
+
+## Fotografe manualmente ou corrija uma vista
 
 Use uma peça opaca com silhueta legível, por exemplo um pequeno bloco de madeira com um segundo bloco deslocado sobre ele. Prepare fundo e base da mesma cor, ambos com contraste em relação à peça. Cubra a área de enquadramento com essa cor, inclusive nos quatro cantos. Use luz difusa e mantenha as marcas de ângulo, as mãos e a borda da plataforma fora da foto.
 
 1. Marque na base as posições 0°, 45°, 90°, 135°, 180°, 225°, 270° e 315°. Ponha a peça no eixo de rotação. Apoie o celular na horizontal ou na vertical e conserve essa orientação pela sessão. A câmera deve ficar nivelada e apontar para o eixo. Afaste o celular o bastante para diminuir a mudança de escala entre frente e fundo e deixe margem ao redor da peça.
-2. Inicie **Nova captura**, selecione **0°**, toque em **Abrir câmera** e conceda a permissão. Alinhe o eixo de giro com a guia vertical central. Fotografe e aguarde a imagem e a máscara verde. A guia é desenhada na tela e fica fora dos pixels usados na reconstrução.
-3. Compare base, topo e laterais nas duas miniaturas. Se o verde engolir uma sombra ou apagar uma borda da peça, melhore a luz ou o contraste e toque em **Refazer foto**. Com a máscara aprovada visualmente, toque em **Confirmar vista**. O app avança para a próxima vista pendente.
+2. Na **Bancada**, toque em **Fotos manuais**, selecione **0°**, toque em **Abrir câmera** e conceda a permissão. Alinhe o eixo de giro com a guia vertical central. Fotografe e aguarde a imagem e a máscara roxa. A guia é desenhada na tela e fica fora dos pixels usados na reconstrução.
+3. Compare base, topo e laterais nas duas miniaturas. Se o roxo engolir uma sombra ou apagar uma borda da peça, melhore a luz ou o contraste e toque em **Refazer foto**. Com a máscara aprovada visualmente, toque em **Confirmar vista**. O app avança para a próxima vista pendente.
 4. Gire somente a base 45° em sentido anti-horário visto de cima. A face que estava voltada para a lente em 0° se desloca para a direita da imagem em 90°. Repita até 315°. O ponto de vista do celular, a altura, o zoom e o enquadramento precisam permanecer fixos.
-5. Se precisar parar, feche o app. Ao voltar, ele abre a última sessão salva e marca as vistas já confirmadas com ✓. **Retomar sessão** permite alternar entre conjuntos. Para substituir uma vista específica, toque no seu ângulo e fotografe de novo. Confira a nova máscara, confirme e gere novamente.
+5. Se precisar parar, feche o app. Ao voltar, entre na **Bancada** para acessar a última sessão salva. A bancada marca as vistas já confirmadas com ✓. **Retomar sessão** permite alternar entre conjuntos. Para substituir uma vista específica, toque no seu ângulo e fotografe de novo. Confira a nova máscara, confirme e gere novamente.
 
 ### Interprete o resultado
 
@@ -64,6 +72,8 @@ A pasta `app/src/main/java/br/com/pixelacademy/objeto360/` contém os componente
 
 | Arquivo | Onde observar |
 | --- | --- |
+| `FilmActivity.kt`, `FilmCamera.kt` e `CaptureTimeline.kt` | Apresentam o visor e as instruções por ângulo. CameraX grava vídeo e prévia no primeiro plano. |
+| `FilmFrames.kt` e `FilmPlaybackActivity.kt` | Extraem os quadros do MP4 e permitem reproduzir e exportar a filmagem. |
 | `MainActivity.kt` | Abre sessões, acompanha as oito vistas e orienta revisão, exportação, escala e prévia. |
 | `CaptureController.kt` | Solicita os recursos da câmera traseira, vincula Preview e ImageCapture ao ciclo de vida e salva uma foto por disparo. |
 | `VistaImagem.kt` | Aplica a orientação EXIF, retira o quadrado central e prepara os 192 × 192 pixels de cada vista. |
@@ -72,10 +82,11 @@ A pasta `app/src/main/java/br/com/pixelacademy/objeto360/` contém os componente
 | `motor/Formatos.kt` | Serializa vértices e faces para OBJ, STL binário e glTF binário (GLB). |
 | `ObjGeometry.kt` e `MeshView.kt` | Leem a malha OBJ do aparelho e desenham a prévia interativa em OpenGL ES 2. |
 
-As fotos quadradas e os manifestos ficam no armazenamento privado em `files/sessoes/`. As exportações internas ficam em `files/modelos/`. O seletor do sistema permite guardar cópias em uma pasta que você escolhe. Desinstalar ou limpar os dados apaga o armazenamento privado. As cópias exportadas para uma pasta independente podem ser abertas depois.
+Os vídeos ficam em `files/filmagens/` no armazenamento privado. As fotos quadradas e os manifestos ficam no armazenamento privado em `files/sessoes/`. As exportações internas ficam em `files/modelos/`. O seletor do sistema permite guardar cópias em uma pasta que você escolhe. Desinstalar ou limpar os dados apaga o armazenamento privado. As cópias exportadas para uma pasta independente podem ser abertas depois.
 
 ## Documentação para aprofundar
 
+- [Gravação de vídeo com CameraX — Android Developers](https://developer.android.com/media/camera/camerax/video-capture?hl=pt-br)
 - [Fotografias com CameraX — Android Developers](https://developer.android.com/media/camera/camerax/take-photo)
 - [Documentos e arquivos pelo seletor do sistema — Android Developers](https://developer.android.com/training/data-storage/shared/documents-files)
 - [Gradle Wrapper — Gradle](https://docs.gradle.org/8.9/userguide/gradle_wrapper.html)

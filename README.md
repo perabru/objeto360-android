@@ -1,6 +1,14 @@
 # Objeto360
 
-Construa um escâner por silhuetas em Kotlin com oito fotos de uma peça. O aplicativo para Android registra cada ângulo, permite revisar os contornos e calcula a superfície no aparelho. A malha abre em uma prévia interativa e pode ser salva em OBJ, STL ou GLB. Experimente a peça sintética no emulador e depois compare o resultado com uma peça real.
+A câmera traseira filma a peça enquanto você gira a base. O Objeto360 separa oito vistas do vídeo, permite revisar os contornos e calcula a superfície no celular. A malha pode ser inspecionada em 3D e exportada em OBJ, STL ou GLB.
+
+## Filme a sua peça
+
+1. Apoie o celular e coloque a peça no centro de uma base marcada a cada 45°. Use um fundo liso que contraste com ela.
+2. Abra o app e permita o uso da câmera. A gravação começa automaticamente, sem áudio. O visor mostra o tempo e a posição da volta.
+3. Comece com a frente da peça voltada para a lente. Siga as indicações de **girar** e **segurar** na tela. Gire só a base, no sentido anti-horário visto de cima. As posições vão de 0° a 315°.
+4. Ao fim da tomada guiada de 44 segundos, as oito vistas abrem na **Bancada**. Compare os contornos, corrija os ângulos pendentes e toque em **Gerar modelo**.
+5. **Parar e salvar** guarda o trecho já filmado. Toque em **Ver filmagem** para reproduzir e em **Salvar MP4** para escolher uma pasta no Android. Os trechos anteriores ficam em **Bancada → Filmagens salvas**.
 
 ## Abra diretamente do GitHub no Android Studio
 
@@ -13,7 +21,7 @@ Construa um escâner por silhuetas em Kotlin com oito fotos de uma peça. O apli
 
 3. Abra o projeto clonado. No painel **Project**, confira que `settings.gradle.kts`, `gradlew.bat` e a pasta `app/` estão lado a lado na primeira pasta do repositório. O projeto usa o Gradle Wrapper incluído.
 4. A primeira sincronização baixa as dependências. Em **Tools → SDK Manager**, confira **Android SDK Platform 35**. Em **Settings → Build, Execution, Deployment → Build Tools → Gradle**, selecione **JDK 17** para o Gradle. Após qualquer ajuste, execute **File → Sync Project with Gradle Files**.
-5. Quando a sincronização terminar, selecione **app** e um dispositivo com Android 8 (API 26) ou superior. Clique em **Run ▶**. Na tela do Objeto360, toque em **Experimentar exemplo → Gerar modelo → Inspecionar em 3D**. A peça de demonstração contém **2.252 vértices e 4.500 triângulos**. Para fotografar um objeto, comece por **Nova captura**.
+5. Quando a sincronização terminar, selecione **app** e um dispositivo com Android 8 (API 26) ou superior. Clique em **Run ▶**. A câmera abre na tela inicial. Para experimentar a reconstrução sem preparar uma peça, entre em **Bancada → Experimentar exemplo**.
 
 Quem usa o ZIP pode começar pelo passo 3. Extraia todo o arquivo e, em **File → Open**, selecione a pasta que contém `settings.gradle.kts`. [Guia de importação do Android Studio](https://developer.android.com/studio/projects/create-project?hl=pt-br)
 
@@ -34,8 +42,8 @@ O aviso **Android Gradle build script found: android** corresponde à organizaç
 
 ## Downloads e material do curso
 
-- [Baixar o projeto pronto para Android Studio em ZIP](https://github.com/perabru/objeto360-android/releases/download/v1.0.1/Objeto360-Android-Studio.zip)
-- [Instalar o APK de laboratório em um aparelho com Android 8 ou superior](https://github.com/perabru/objeto360-android/releases/download/v1.0.1/Objeto360-laboratorio.apk)
+- [Baixar o projeto pronto para Android Studio em ZIP](https://github.com/perabru/objeto360-android/releases/download/v1.1.0/Objeto360-Android-Studio.zip)
+- [Instalar o APK de laboratório em um aparelho com Android 8 ou superior](https://github.com/perabru/objeto360-android/releases/download/v1.1.0/Objeto360-laboratorio.apk)
 - [Acompanhar as aulas na Pixel Academy](https://perabru.github.io/pixel-academy/#curso/scanner-3d-celular-ia)
 - [Roteiro do aplicativo, bancada, testes e formatos](docs/aplicativo.md)
 - [Construa a aplicação no Android Studio](docs/construa-no-studio.md)
@@ -61,3 +69,4 @@ Para esse marco antigo, abra `../objeto360-motor/android` em outra janela do And
 | `v0.3.0` | Capturar, revisar, reconstruir e exportar com o aplicativo integrado. |
 | `v1.0.0` | Acessar o aplicativo, os guias de bancada e Git e o workflow que executa testes, lint e montagem. |
 | `v1.0.1` | Clonar o repositório e abrir o projeto Gradle diretamente na raiz. |
+| `v1.1.0` | Filmar uma volta guiada e extrair oito vistas automaticamente. |

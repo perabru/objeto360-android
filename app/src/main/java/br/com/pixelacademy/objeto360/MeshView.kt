@@ -86,7 +86,7 @@ private class MeshRenderer(private val mesh: ObjMesh) : GLSurfaceView.Renderer {
         val frag = shader(GL_FRAGMENT_SHADER, """
             precision mediump float;
             varying float light;
-            void main() { gl_FragColor = vec4(vec3(0.25,0.83,0.72) * light, 1.0); }
+            void main() { gl_FragColor = vec4(mix(vec3(0.28,0.40,0.99), vec3(0.78,0.40,1.0), light) * (0.42 + 0.58 * light), 1.0); }
         """.trimIndent())
         program = glCreateProgram()
         glAttachShader(program, vert); glAttachShader(program, frag); glLinkProgram(program)
@@ -94,7 +94,7 @@ private class MeshRenderer(private val mesh: ObjMesh) : GLSurfaceView.Renderer {
         positionAttr = glGetAttribLocation(program, "pos"); normalAttr = glGetAttribLocation(program, "norm")
         mvpUniform = glGetUniformLocation(program, "mvp"); rotationUniform = glGetUniformLocation(program, "model")
         glEnable(GL_DEPTH_TEST)
-        glClearColor(.055f,.11f,.15f,1f)
+        glClearColor(.062f,.054f,.12f,1f)
     }
     override fun onSurfaceChanged(gl: GL10?, width: Int, height: Int) {
         glViewport(0,0,width,height)

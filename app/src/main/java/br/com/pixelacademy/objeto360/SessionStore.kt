@@ -30,7 +30,8 @@ data class ScanSession(
     val tolerance: Int = 48,
     val heightMm: Double? = null,
     val model: String? = null,
-    val triangles: Int = 0
+    val triangles: Int = 0,
+    val film: String? = null
 )
 data class ScanState(val session: ScanSession, val busy: Boolean = false, val message: String = "")
 data class Inspection(val photo: Bitmap, val mask: Bitmap?, val detail: String)
@@ -44,6 +45,8 @@ class SessionStore private constructor(context: Context) {
     }
     private val app = context.applicationContext
     private val sessions = File(app.filesDir, "sessoes").apply { mkdirs() }
+    private val films = File(app.filesDir, "filmagens")
+    private val pendingFilms = ArrayDeque<() -> Unit>()
     private val models = File(app.filesDir, "modelos").apply { mkdirs() }
     private val prefs = app.getSharedPreferences("bancada", Context.MODE_PRIVATE)
     private val work = Executors.newSingleThreadExecutor()
@@ -66,6 +69,7 @@ class SessionStore private constructor(context: Context) {
             .put("fotos",parts).put("confirmadas",JSONArray(s.approved.toList()))
             .put("indice",s.index).put("tolerancia",s.tolerance).put("altura",s.heightMm ?: JSONObject.NULL)
             .put("modelo",s.model ?: JSONObject.NULL).put("triangulos",s.triangles)
+            .put("filmagem",s.film ?: JSONObject.NULL)
         val file = manifest(s.id)
         val stream = file.startWrite()
         try {
@@ -80,7 +84,8 @@ class SessionStore private constructor(context: Context) {
         return ScanSession(id,j.getBoolean("exemplo"),j.getLong("criada"),
             List(8) { if (p.isNull(it)) null else p.getString(it) }, (0 until a.length()).map { a.getInt(it) }.toSet(),
             j.getInt("indice"), j.getInt("tolerancia"), if (j.isNull("altura")) null else j.getDouble("altura"),
-            if (j.isNull("modelo")) null else j.getString("modelo"),j.getInt("triangulos"))
+            if (j.isNull("modelo")) null else j.getString("modelo"),j.getInt("triangulos"),
+            if (j.isNull("filmagem")) null else j.getString("filmagem"))
     }
     fun history(): List<ScanSession> = sessions.listFiles().orEmpty().mapNotNull {
         runCatching { read(it.name) }.getOrNull()
@@ -98,12 +103,108 @@ class SessionStore private constructor(context: Context) {
                 val after = action(before.session)
                 if (after != before.session) save(after)
                 prefs.edit().putString("atual", after.id).apply()
-                main.post { mutable.value = ScanState(after, message = success) }
+                main.post { finish(ScanState(after, message = success)) }
             } catch (e: Exception) {
-                main.post { mutable.value = before.copy(busy = false, message = e.localizedMessage ?: "Falha ao concluir a operação.") }
+                main.post { finish(before.copy(busy = false, message = e.localizedMessage ?: "Falha ao concluir a operação.")) }
             }
         }
     }
+    private fun finish(result: ScanState) {
+        mutable.value = result
+        if (mutable.value?.busy == false) pendingFilms.removeFirstOrNull()?.invoke()
+    }
+
+    private fun storedFilm(name: String?): File? {
+        if (name == null || File(name).name != name || !name.endsWith(".mp4", ignoreCase = true)) return null
+        return File(films, name).takeIf { it.isFile && it.length() > 0 }
+    }
+
+    fun recentFilm(): File? = storedFilm(prefs.getString("ultima-filmagem", null))
+    fun filmHistory(): List<File> {
+        val names = prefs.getStringSet("filmagens-salvas", emptySet()).orEmpty()
+        return (names + listOfNotNull(prefs.getString("ultima-filmagem", null)))
+            .mapNotNull(::storedFilm).sortedByDescending { it.lastModified() }
+    }
+    fun filmFile(session: ScanSession): File? = storedFilm(session.film)
+
+    /** Um clipe parcial continua disponível para reprodução; só uma volta completa abre uma sessão nova. */
+    fun importFilm(file: File, durationMs: Long, complete: Boolean, onReady: (Boolean) -> Unit) {
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            main.post { importFilm(file, durationMs, complete, onReady) }
+            return
+        }
+        val before = requireNotNull(mutable.value)
+        if (before.busy) {
+            pendingFilms.addLast { importFilm(file, durationMs, complete, onReady) }
+            return
+        }
+        val progress = if (complete) "Preparando as oito vistas do vídeo…" else "Salvando a filmagem…"
+        mutable.value = before.copy(busy = true, message = progress)
+        work.execute {
+            var imported: ScanSession? = null
+            var message: String
+            try {
+                require(file.parentFile?.canonicalFile == films.canonicalFile && storedFilm(file.name) != null) {
+                    "O arquivo de vídeo não está disponível."
+                }
+                FilmFrames(file).use { frames ->
+                    val saved = prefs.getStringSet("filmagens-salvas", emptySet()).orEmpty() + file.name
+                    prefs.edit().putStringSet("filmagens-salvas", saved).putString("ultima-filmagem", file.name).apply()
+                    if (complete && minOf(durationMs, frames.durationMs) > CaptureTimeline.SAMPLE_MS.last()) {
+                        imported = makeFilmSession(before.session, file, frames)
+                    }
+                }
+                val session = imported
+                message = when {
+                    session == null -> "Filmagem parcial salva. Faça uma volta completa para obter as oito vistas."
+                    session.approved.size == 8 -> "Oito vistas extraídas e validadas. Confira os ângulos antes de gerar o modelo."
+                    session.approved.isEmpty() -> "Verifique o fundo, o contraste e se a peça girou. Confira as oito vistas."
+                    else -> "Oito vistas extraídas. Revise as silhuetas de " +
+                        (0..7).filter { it !in session.approved }.joinToString { "${it * 45}°" } + "."
+                }
+            } catch (e: Exception) {
+                message = e.localizedMessage ?: "Falha ao ler a filmagem."
+            }
+            val session = imported
+            main.post {
+                finish(ScanState(session ?: before.session, message = message))
+                onReady(session != null)
+            }
+        }
+    }
+
+    private fun makeFilmSession(prior: ScanSession, file: File, frames: FilmFrames): ScanSession {
+        val session = ScanSession(tolerance = prior.tolerance, film = file.name)
+        // A escala física pertence à peça anterior; a nova tomada começa em unidades relativas.
+        val approved = mutableSetOf<Int>()
+        val signatures = mutableListOf<IntArray>()
+        try {
+            val photos = CaptureTimeline.SAMPLE_MS.mapIndexed { index, time ->
+                val photo = frames.squareAt(time)
+                try {
+                    val view = VistaImagem.vista(photo, index * 45)
+                    signatures.add(FilmFrameChecks.signature(view))
+                    try {
+                        MotorVisual.segmentar(view, session.tolerance)
+                        approved.add(index)
+                    } catch (_: IllegalArgumentException) {
+                        // Manter este quadro permite ajustar a tolerância ou refazer o ângulo na bancada.
+                    }
+                    storePhoto(session, index, photo)
+                } finally { photo.recycle() }
+            }
+            // Uma peça simétrica também pode aparentar imobilidade. O aluno pode confirmar as vistas.
+            if (FilmFrameChecks.appearsStatic(signatures)) approved.clear()
+            val result = session.copy(photos = photos, approved = approved, index = (0..7).firstOrNull { it !in approved } ?: 0)
+            save(result)
+            prefs.edit().putString("atual", result.id).apply()
+            return result
+        } catch (e: Exception) {
+            folder(session.id).deleteRecursively()
+            throw e
+        }
+    }
+
     fun select(index: Int) {
         require(index in 0..7)
         operate("Abrindo vista…","") { it.copy(index = index) }
@@ -145,7 +246,7 @@ class SessionStore private constructor(context: Context) {
         return try {
             val mask = MotorVisual.segmentar(VistaImagem.vista(bmp,s.index*45),s.tolerance)
             val percent = 100 * mask.pixels.count { it } / mask.pixels.size
-            Inspection(bmp,VistaImagem.silhueta(mask),"Objeto ocupa $percent% da imagem. O verde deve acompanhar o contorno inteiro.")
+            Inspection(bmp,VistaImagem.silhueta(mask),"Objeto ocupa $percent% da imagem. A silhueta roxa deve acompanhar todo o contorno.")
         } catch (e: IllegalArgumentException) { Inspection(bmp,null,e.localizedMessage ?: "Confira a iluminação e refaça a foto.") }
     }
     fun confirm() = operate("Conferindo silhueta…","Vista confirmada.") { s ->
