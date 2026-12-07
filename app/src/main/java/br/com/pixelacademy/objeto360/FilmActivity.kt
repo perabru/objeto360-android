@@ -2,6 +2,7 @@ package br.com.pixelacademy.objeto360
 
 import android.Manifest
 import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.content.res.ColorStateList
 import android.content.res.Configuration
@@ -34,7 +35,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import java.io.File
-import java.util.Locale
+
 
 class FilmActivity : ComponentActivity() {
     private val night = 0xff100a1d.toInt()
@@ -50,48 +51,45 @@ class FilmActivity : ComponentActivity() {
     private lateinit var store: SessionStore
     private lateinit var preview: PreviewView
     private lateinit var badge: TextView
-    private lateinit var clock: TextView
     private lateinit var position: TextView
     private lateinit var instruction: TextView
     private lateinit var subtitle: TextView
-    private lateinit var progress: StepsView
+    private lateinit var progress: CoverageView
     private lateinit var mainButton: Button
     private lateinit var exampleButton: Button
     private lateinit var watchButton: Button
+    private lateinit var benchButton: Button
     private lateinit var guides: View
+    private lateinit var livePanel: LinearLayout
+    private lateinit var liveMesh: LiveShapeView
     private var phase = FilmPhase.CLOSED
-    private var elapsed = 0L
+    private var scan: AutoScanProgress? = null
     private var message = ""
     private var completion = ""
-    private var saveError = false
-    private var autoOpen = true
-    private var awaitingPermission = false
-    private var askedPermission = false
-    private var foreground = false
-    private var reviewWhenReady = false
     private var importing = false
+    private var foreground = false
+    private var openWhenReady = false
+    private var askedPermission = false
+    private var awaitingPermission = false
     private var lastClip: File? = null
 
     private val permission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         awaitingPermission = false
-        if (granted) {
-            autoOpen = true
-            startIfRequested()
-        } else {
-            autoOpen = false
-            refresh()
-        }
+        refresh()
+        if (granted && foreground) camera.open()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         store = SessionStore.get(this)
-        autoOpen = savedInstanceState == null
         askedPermission = savedInstanceState?.getBoolean("permissao-pedida") ?: false
         awaitingPermission = savedInstanceState?.getBoolean("aguarda-permissao") ?: false
         lastClip = store.recentFilm()
         buildScreen()
-        camera = FilmCamera(this, preview, ::updateStatus, ::finishFilm)
+        camera = FilmCamera(this, preview, ::status, { update ->
+            scan = update
+            refresh()
+        }, ::finishScan)
         store.state.observe(this) {
             lastClip = store.recentFilm()
             refresh()
@@ -102,10 +100,7 @@ class FilmActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        if (intent.getBooleanExtra("nova-filmagem", false)) {
-            autoOpen = true
-            startIfRequested()
-        }
+        if (foreground && hasCameraPermission() && !importing) camera.open()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -119,7 +114,8 @@ class FilmActivity : ComponentActivity() {
         foreground = true
         lastClip = store.recentFilm()
         refresh()
-        startIfRequested()
+        if (!importing && hasCameraPermission()) camera.open()
+        else if (!hasCameraPermission() && !askedPermission && !awaitingPermission) askCamera()
     }
 
     override fun onPause() {
@@ -128,90 +124,79 @@ class FilmActivity : ComponentActivity() {
     }
 
     override fun onStop() {
-        reviewWhenReady = false
+        openWhenReady = false
         camera.close()
-        window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         super.onStop()
     }
 
-    private fun startIfRequested() {
-        if (!foreground || !autoOpen || awaitingPermission || importing ||
-            phase == FilmPhase.RECORDING || phase == FilmPhase.FINALIZING || phase == FilmPhase.OPENING) return
-        autoOpen = false
-        if (hasCameraPermission()) {
-            reviewWhenReady = true
-            completion = ""
-            saveError = false
-            elapsed = 0
-            camera.open()
-        } else if (!askedPermission || shouldShowRequestPermissionRationale(Manifest.permission.CAMERA)) {
-            awaitingPermission = true
-            askedPermission = true
-            permission.launch(Manifest.permission.CAMERA)
-        }
+    override fun onDestroy() {
+        camera.destroy()
+        super.onDestroy()
     }
 
     private fun hasCameraPermission() = ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) ==
         PackageManager.PERMISSION_GRANTED
 
-    private fun updateStatus(status: FilmStatus) {
-        if (isDestroyed) return
-        val sameRecording = phase == FilmPhase.RECORDING && status.phase == FilmPhase.RECORDING
-        val sameDisplay = sameRecording && status.elapsedMs / 1000 == elapsed / 1000 &&
-            status.message == message && CaptureTimeline.completedViews(status.elapsedMs) == CaptureTimeline.completedViews(elapsed)
-        phase = status.phase
-        elapsed = status.elapsedMs
-        message = status.message
-        if (sameDisplay) return
-        if (foreground && (phase == FilmPhase.OPENING || phase == FilmPhase.RECORDING)) {
+    private fun askCamera() {
+        if (awaitingPermission) return
+        awaitingPermission = true
+        askedPermission = true
+        permission.launch(Manifest.permission.CAMERA)
+    }
+
+    private fun status(next: FilmPhase, detail: String) {
+        phase = next
+        message = detail
+        if (next == FilmPhase.SCANNING) {
             window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        } else {
+            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LOCKED
+        } else if (next != FilmPhase.FINALIZING) {
             window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         }
         refresh()
     }
 
-    private fun finishFilm(file: File, durationMs: Long, complete: Boolean) {
+    private fun finishScan(result: ScanResult) {
         importing = true
-        if (!isDestroyed) refresh()
-        // The store must finish saving even if Android recreated this screen.
-        store.importFilm(file, durationMs, complete) { ready ->
-            if (isDestroyed || isFinishing) return@importFilm
+        if (!isDestroyed && !isFinishing) refresh()
+        store.finishAutoScan(result.views, result.mesh, result.film, result.detail) { ready ->
+            if (isDestroyed || isFinishing) return@finishAutoScan
             importing = false
             lastClip = store.recentFilm()
-            saveError = lastClip?.name != file.name
-            completion = when {
-                saveError -> store.state.value?.message.orEmpty().ifBlank { "Confira o espaço livre e tente novamente." }
-                ready -> "As oito vistas estão disponíveis na bancada."
-                complete -> store.state.value?.message.orEmpty().ifBlank { "Você pode rever o vídeo ou fazer outra tomada." }
-                else -> "O vídeo parcial está salvo. Uma volta completa registra as oito vistas."
-            }
-            val openReview = ready && complete && foreground && reviewWhenReady
-            reviewWhenReady = false
+            completion = store.state.value?.message.orEmpty()
+            scan = null
+            val showModel = ready && openWhenReady && foreground
+            openWhenReady = false
+            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
             refresh()
-            if (openReview) openBench()
-            else startIfRequested()
+            if (showModel) openBench(model = true)
+            else if (foreground && hasCameraPermission()) camera.open()
         }
     }
 
     private fun primaryAction() {
-        if (phase == FilmPhase.RECORDING) {
-            camera.stop()
-        } else if (!hasCameraPermission() && askedPermission && !shouldShowRequestPermissionRationale(Manifest.permission.CAMERA)) {
-            autoOpen = true
-            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
-        } else {
-            autoOpen = true
-            startIfRequested()
+        when {
+            importing || awaitingPermission -> return
+            !hasCameraPermission() -> {
+                if (askedPermission && !shouldShowRequestPermissionRationale(Manifest.permission.CAMERA)) {
+                    startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+                } else askCamera()
+            }
+            phase == FilmPhase.SCANNING -> camera.stop()
+            phase == FilmPhase.PREVIEW -> {
+                scan = null
+                completion = ""
+                openWhenReady = true
+                camera.start()
+            }
+            phase == FilmPhase.CLOSED || phase == FilmPhase.ERROR -> camera.open()
         }
     }
 
-    private fun openBench(example: Boolean = false) {
-        autoOpen = false
-        reviewWhenReady = false
-        camera.close()
+    private fun openBench(example: Boolean = false, model: Boolean = false) {
+        openWhenReady = false
         if (example) store.example()
-        startActivity(Intent(this, MainActivity::class.java))
+        startActivity(Intent(this, MainActivity::class.java).putExtra("abrir-modelo", model))
     }
 
     private fun watchClip() {
@@ -240,7 +225,8 @@ class FilmActivity : ComponentActivity() {
             text = brand
             setPadding(dp(9), 0, dp(6), 0)
         }, LinearLayout.LayoutParams(0, -2, 1f))
-        header.addView(action("Bancada", false) { openBench() })
+        benchButton = action("Bancada", false) { openBench() }
+        header.addView(benchButton)
         root.addView(header, LinearLayout.LayoutParams(-1,-2))
 
         val cameraPane = cameraPane()
@@ -283,12 +269,24 @@ class FilmActivity : ComponentActivity() {
             setTextColor(yellow)
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
         }
-        clock = hud().apply { setTextColor(textColor) }
+
         pane.addView(badge, FrameLayout.LayoutParams(-2,-2,Gravity.TOP or Gravity.START).apply {
             marginStart = dp(12); topMargin = dp(10)
         })
-        pane.addView(clock, FrameLayout.LayoutParams(-2,-2,Gravity.TOP or Gravity.END).apply {
-            marginEnd = dp(12); topMargin = dp(10)
+        livePanel = column().apply {
+            background = solid(0xee1a1028.toInt(), 11, stroke)
+            setPadding(dp(5), dp(5), dp(5), dp(4))
+            visibility = View.GONE
+        }
+        liveMesh = LiveShapeView(this)
+        livePanel.addView(liveMesh, LinearLayout.LayoutParams(-1, dp(78)))
+        livePanel.addView(label(10, blue, true).apply {
+            text = "MODELO AO VIVO"
+            gravity = Gravity.CENTER
+            letterSpacing = .06f
+        })
+        pane.addView(livePanel, FrameLayout.LayoutParams(dp(116), -2, Gravity.BOTTOM or Gravity.END).apply {
+            marginEnd = dp(12); bottomMargin = dp(10)
         })
         return pane
     }
@@ -297,7 +295,7 @@ class FilmActivity : ComponentActivity() {
         val block = column().apply { setPadding(dp(18), dp(14), dp(18), dp(8)) }
         val strip = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         position = label(12, blue, true).apply { letterSpacing = .08f }
-        progress = StepsView()
+        progress = CoverageView()
         strip.addView(position, LinearLayout.LayoutParams(0,-2,1f))
         strip.addView(progress, LinearLayout.LayoutParams(dp(92), dp(12)))
         block.addView(strip)
@@ -321,80 +319,76 @@ class FilmActivity : ComponentActivity() {
 
     private fun refresh() {
         if (!::mainButton.isInitialized) return
-        val recording = phase == FilmPhase.RECORDING && !importing
-        val waiting = phase == FilmPhase.OPENING || phase == FilmPhase.FINALIZING || importing
+        val scanning = phase == FilmPhase.SCANNING
+        val waiting = importing || phase == FilmPhase.FINALIZING || phase == FilmPhase.OPENING || awaitingPermission
         val denied = !hasCameraPermission()
-        val index = CaptureTimeline.angleAt(elapsed).coerceIn(0, 7)
-        val done = CaptureTimeline.completedViews(elapsed)
-        val seconds = elapsed / 1000
-        clock.text = String.format(Locale.ROOT, "%02d:%02d / %02d:%02d", seconds / 60, seconds % 60,
-            CaptureTimeline.END_MS / 60000, (CaptureTimeline.END_MS / 1000) % 60)
-        clock.visibility = if (recording) View.VISIBLE else View.GONE
-        guides.visibility = if (recording || phase == FilmPhase.OPENING) View.VISIBLE else View.INVISIBLE
-        val stateName: String
-        val heading: String
-        val detail: String
-        val actionName: String
+        val data = scan
+        val mesh = data?.preview
+        guides.visibility = if (!denied && phase != FilmPhase.ERROR) View.VISIBLE else View.INVISIBLE
+        livePanel.visibility = if (mesh != null && (scanning || importing || phase == FilmPhase.FINALIZING)) View.VISIBLE else View.GONE
+        liveMesh.show(mesh)
+        var heading: String
+        var detail: String
+        var actionName: String
+        var stateName: String
         when {
             importing || phase == FilmPhase.FINALIZING -> {
-                stateName = "SALVANDO"
-                heading = if (importing) "Preparando sua filmagem" else "Encerrando a tomada"
-                detail = "O vídeo será guardado neste aparelho."
+                stateName = "FINALIZANDO"
+                heading = "Salvando o escaneamento"
+                detail = if (data?.canFinish == true) "Refinando a superfície para abrir o modelo em 3D." else "Guardando os dados capturados neste aparelho."
                 actionName = "Aguarde…"
             }
-            recording -> {
-                stateName = "●  GRAVANDO"
-                heading = CaptureTimeline.instruction(elapsed)
-                detail = "Mantenha o celular fixo e gire só a base, no sentido anti-horário."
-                actionName = "Parar e salvar"
-            }
-            phase == FilmPhase.OPENING -> {
-                stateName = "ABRINDO"
-                heading = "Enquadre a peça"
-                detail = "Centralize a peça dentro das marcas do visor."
-                actionName = "Abrindo câmera…"
+            scanning -> {
+                stateName = "●  ESCANEANDO"
+                heading = if (mesh == null) "Capturando a peça" else "Modelo em formação"
+                detail = data?.hint ?: "Caminhe devagar ao redor da peça, mantendo-a no centro."
+                actionName = if (data?.canFinish == true) "Concluir e ver modelo" else "Encerrar captura"
             }
             denied -> {
-                stateName = "SEM CÂMERA"
+                stateName = "CÂMERA"
                 heading = "Ative a câmera"
-                detail = "Permita o acesso à câmera para iniciar a filmagem. Você também pode experimentar uma peça de exemplo."
-                actionName = if (askedPermission && !shouldShowRequestPermissionRationale(Manifest.permission.CAMERA)) "Permitir nas configurações" else "Permitir câmera"
-            }
-            saveError -> {
-                stateName = "FALHA AO SALVAR"
-                heading = "Confira a filmagem"
-                detail = completion
-                actionName = "Tentar novamente"
+                detail = "O visor ajuda a enquadrar a peça antes de iniciar o escaneamento."
+                actionName = if (askedPermission && !awaitingPermission && !shouldShowRequestPermissionRationale(Manifest.permission.CAMERA)) "Permitir nas configurações" else "Permitir câmera"
             }
             phase == FilmPhase.ERROR -> {
                 stateName = "CÂMERA INDISPONÍVEL"
-                heading = "A câmera não iniciou"
-                detail = message.ifBlank { "Verifique a câmera ou experimente a peça de exemplo." }
+                heading = "A câmera não abriu"
+                detail = message.ifBlank { "Confira a câmera traseira e tente novamente." }
                 actionName = "Tentar novamente"
             }
+            phase == FilmPhase.OPENING || phase == FilmPhase.CLOSED -> {
+                stateName = "VISOR"
+                heading = "Enquadre a peça"
+                detail = "Centralize o objeto e deixe uma margem de fundo ao redor."
+                actionName = if (phase == FilmPhase.OPENING) "Abrindo câmera…" else "Abrir câmera"
+            }
             else -> {
-                stateName = if (lastClip == null) "EM ESPERA" else "VÍDEO SALVO"
-                heading = if (lastClip == null) "Enquadre a peça" else "Filmagem salva"
-                detail = completion.ifBlank { if (lastClip == null) "Apoie o celular e centralize a peça em uma base giratória." else "Reveja a última filmagem ou inicie outra volta." }
-                actionName = if (lastClip == null) "Iniciar filmagem" else "Nova filmagem"
+                stateName = "PRÉVIA"
+                heading = "Enquadre a peça"
+                detail = message.ifBlank { completion.ifBlank {
+                    "Use um fundo liso. Depois de iniciar, caminhe devagar ao redor da peça mantendo-a centralizada."
+                } }
+                actionName = "Iniciar escaneamento"
             }
         }
         badge.text = stateName
-        badge.setTextColor(if (recording) yellow else neon)
-        position.text = if (recording) "VISTA ${index + 1} DE 8   ·   ${index * 45}°" else "CAPTURA 360°"
-        progress.steps = if (recording) done else 0
-        progress.visibility = if (recording) View.VISIBLE else View.INVISIBLE
+        badge.setTextColor(if (scanning) yellow else neon)
+        position.text = if (scanning) "COBERTURA   ${data?.coverage ?: 0}%" else "ESCÂNER 3D"
+        progress.percent = data?.coverage ?: 0
+        progress.visibility = if (scanning) View.VISIBLE else View.GONE
         if (instruction.text.toString() != heading) instruction.text = heading
-        subtitle.text = detail
+        if (subtitle.text.toString() != detail) subtitle.text = detail
         mainButton.text = actionName
         mainButton.isEnabled = !waiting
         mainButton.alpha = if (waiting) .58f else 1f
-        if (mainButton.tag != recording) {
-            mainButton.tag = recording
-            mainButton.background = buttonBackground(true, recording)
+        benchButton.isEnabled = !scanning && !waiting
+        benchButton.alpha = if (benchButton.isEnabled) 1f else .55f
+        if (mainButton.tag != scanning) {
+            mainButton.tag = scanning
+            mainButton.background = buttonBackground(true, scanning)
         }
-        exampleButton.visibility = if (!recording && !waiting) View.VISIBLE else View.GONE
-        watchButton.visibility = if (lastClip != null && !recording && !waiting) View.VISIBLE else View.GONE
+        exampleButton.visibility = if (denied || phase == FilmPhase.ERROR) View.VISIBLE else View.GONE
+        watchButton.visibility = if (lastClip != null && !scanning && !waiting) View.VISIBLE else View.GONE
     }
 
     private fun dp(value: Int) = (value * resources.displayMetrics.density + .5f).toInt()
@@ -438,18 +432,19 @@ class FilmActivity : ComponentActivity() {
         setOnClickListener { listener() }
     }
 
-    private inner class StepsView : View(this@FilmActivity) {
+    private inner class CoverageView : View(this@FilmActivity) {
         private val pen = Paint(Paint.ANTI_ALIAS_FLAG)
-        var steps = 0
+        var percent = 0
             set(value) { if (field != value) { field = value; invalidate() } }
         init { importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO }
         override fun onDraw(canvas: Canvas) {
-            val gap = dp(3).toFloat()
-            val w = (width - gap*7) / 8f
-            for (i in 0..7) {
-                pen.color = if (i < steps) blue else if (i == steps) yellow else stroke
-                val x = i * (w + gap)
-                canvas.drawRoundRect(x, height/2f-dp(2), x+w, height/2f+dp(2), dp(2).toFloat(), dp(2).toFloat(), pen)
+            val y = height / 2f
+            val r = dp(3).toFloat()
+            pen.color = stroke
+            canvas.drawRoundRect(0f, y-r, width.toFloat(), y+r, r, r, pen)
+            if (percent > 0) {
+                pen.color = blue
+                canvas.drawRoundRect(0f, y-r, width * percent / 100f, y+r, r, r, pen)
             }
         }
     }

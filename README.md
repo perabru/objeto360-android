@@ -1,14 +1,16 @@
 # Objeto360
 
-A câmera traseira filma a peça enquanto você gira a base. O Objeto360 separa oito vistas do vídeo, permite revisar os contornos e calcula a superfície no celular. A malha pode ser inspecionada em 3D e exportada em OBJ, STL ou GLB.
+Abra a câmera, enquadre uma peça parada e toque em **Iniciar escaneamento**. Enquanto você caminha ao redor dela, o Objeto360 acompanha o movimento do celular, seleciona as imagens e atualiza uma prévia da superfície em 3D. Você pode girar o modelo pronto e exportá-lo em GLB, OBJ ou STL.
 
-## Filme a sua peça
+## Escaneie a sua primeira peça
 
-1. Apoie o celular e coloque a peça no centro de uma base marcada a cada 45°. Use um fundo liso que contraste com ela.
-2. Abra o app e permita o uso da câmera. A gravação começa automaticamente, sem áudio. O visor mostra o tempo e a posição da volta.
-3. Comece com a frente da peça voltada para a lente. Siga as indicações de **girar** e **segurar** na tela. Gire só a base, no sentido anti-horário visto de cima. As posições vão de 0° a 315°.
-4. Ao fim da tomada guiada de 44 segundos, as oito vistas abrem na **Bancada**. Compare os contornos, corrija os ângulos pendentes e toque em **Gerar modelo**.
-5. **Parar e salvar** guarda o trecho já filmado. Toque em **Ver filmagem** para reproduzir e em **Salvar MP4** para escolher uma pasta no Android. Os trechos anteriores ficam em **Bancada → Filmagens salvas**.
+1. Escolha um objeto opaco com um detalhe fácil de reconhecer, como uma caixa com uma saliência na lateral. Coloque-o sobre uma superfície lisa e use um fundo de cor diferente da peça. Luz difusa ajuda a separar o contorno da sombra.
+2. Abra o app e permita o uso da câmera. Enquadre a peça inteira, com uma pequena margem, e toque em **Iniciar escaneamento** quando estiver pronto.
+3. Deixe a peça no lugar e caminhe devagar ao redor dela, mantendo-a no centro do visor e o celular aproximadamente na mesma altura. Você pode mudar o ritmo. O aplicativo escolhe as vistas durante o movimento.
+4. Observe a prévia 3D. Os primeiros lados dão volume ao contorno. Ao alcançar a parte de trás, você fornece informação sobre superfícies que a câmera ainda não viu. O visor acompanha a cobertura e abre a inspeção do modelo ao completar a volta. Se a prévia já estiver formada, você também pode tocar em **Concluir e ver modelo** para guardar o que já foi escaneado.
+5. Na bancada, inspecione o resultado e use **Exportar arquivo** para escolher uma pasta. O GLB é uma opção prática para compartilhar a peça com outro visualizador 3D.
+
+A reconstrução usa a silhueta da peça e a orientação do celular. Cavidades internas, texturas fotográficas e medidas absolutas exigem outras informações. O modo manual e o exemplo sintético continuam disponíveis na **Bancada**.
 
 ## Abra diretamente do GitHub no Android Studio
 
@@ -42,8 +44,8 @@ O aviso **Android Gradle build script found: android** corresponde à organizaç
 
 ## Downloads e material do curso
 
-- [Baixar o projeto pronto para Android Studio em ZIP](https://github.com/perabru/objeto360-android/releases/download/v1.1.1/Objeto360-Android-Studio.zip)
-- [Instalar o APK de laboratório em um aparelho com Android 8 ou superior](https://github.com/perabru/objeto360-android/releases/download/v1.1.1/Objeto360-laboratorio.apk)
+- [Baixar o projeto pronto para Android Studio em ZIP](https://github.com/perabru/objeto360-android/releases/download/v1.2.0/Objeto360-Android-Studio.zip)
+- [Instalar o APK de laboratório em um aparelho com Android 8 ou superior](https://github.com/perabru/objeto360-android/releases/download/v1.2.0/Objeto360-laboratorio.apk)
 - [Acompanhar as aulas na Pixel Academy](https://perabru.github.io/pixel-academy/#curso/scanner-3d-celular-ia)
 - [Roteiro do aplicativo, bancada, testes e formatos](docs/aplicativo.md)
 - [Construa a aplicação no Android Studio](docs/construa-no-studio.md)
@@ -71,3 +73,4 @@ Para esse marco antigo, abra `../objeto360-motor/android` em outra janela do And
 | `v1.0.1` | Clonar o repositório e abrir o projeto Gradle diretamente na raiz. |
 | `v1.1.0` | Filmar uma volta guiada e extrair oito vistas automaticamente. |
 | `v1.1.1` | Aproveitar a última vista da volta também em câmeras de baixa taxa de quadros. |
+| `v1.2.0` | Iniciar por botão, acompanhar a formação do modelo durante o movimento e exportar a peça. |

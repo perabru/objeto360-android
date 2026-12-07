@@ -62,6 +62,10 @@ class MainActivity : ComponentActivity() {
     private lateinit var sessionButtons: LinearLayout
     private lateinit var settingsBtn: Button
     private lateinit var filmBtn: Button
+    private lateinit var manualCard: LinearLayout
+    private lateinit var framesButton: Button
+    private var openModelOnArrival = false
+    private var loadingModel = false
     private lateinit var angleTitle: TextView
     private lateinit var cameraControls: LinearLayout
     private val angles = mutableListOf<Button>()
@@ -87,6 +91,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         store = SessionStore.get(this)
+        openModelOnArrival = savedInstanceState?.getBoolean("ver-modelo") ?: intent.getBooleanExtra("abrir-modelo",false)
         exportId = savedInstanceState?.getString("destino-modelo")
         exportExt = savedInstanceState?.getString("destino-formato")
         WindowCompat.setDecorFitsSystemWindows(window,false)
@@ -101,12 +106,11 @@ class MainActivity : ComponentActivity() {
         setContentView(scroll)
         screen.addView(label("OBJETO360",12,blue,true))
         screen.addView(label("Bancada",34,ink,true))
-        screen.addView(label("Revise as oito vistas, gere o modelo e exporte a peça em 3D.",16,faded))
         val home = card("Sessão")
         sessionTitle = label("",18,ink,true).also { home.addView(it) }
         details = label("",14,faded).also { home.addView(it) }
         sessionButtons = column().also { home.addView(it) }
-        sessionButtons.addView(button("Câmera automática",true) {
+        sessionButtons.addView(button("Abrir escâner",true) {
             closeCamera()
             startActivity(Intent(this, FilmActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra("nova-filmagem", true))
             finish()
@@ -129,11 +133,12 @@ class MainActivity : ComponentActivity() {
             val file = store.state.value?.session?.let(store::filmFile) ?: return@button
             FilmPlaybackActivity.open(this, file)
         }.also { home.addView(it) }
+        framesButton = button("Ver imagens do escaneamento") { capturedImages() }.also { home.addView(it) }
         feedback = label("",15,yellow,true).also {
             it.accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
             home.addView(it)
         }
-        val captureCard = card("Oito vistas")
+        val captureCard = card("Oito vistas").also { manualCard = it }
         captureCard.addView(label("Selecione um ângulo para conferir o contorno. Se precisar refazer uma vista, mantenha o celular fixo e gire a peça até a marca indicada.",15,faded))
         for (r in 0..1) {
             val strip = LinearLayout(this)
@@ -203,10 +208,35 @@ class MainActivity : ComponentActivity() {
 
     private fun render(state: ScanState) {
         val s = state.session
-        sessionTitle.text = if (s.synthetic) "Exemplo sintético" else "Captura da bancada"
-        details.text = "${s.photos.count { it != null }}/8 fotos · ${s.approved.size}/8 vistas confirmadas"
+        sessionTitle.text = when {
+            s.automatic -> "Escaneamento automático"
+            s.synthetic -> "Exemplo sintético"
+            else -> "Captura da bancada"
+        }
+        details.text = if (s.automatic) {
+            if (s.photos.size == 1) "1 imagem capturada" else "${s.photos.size} imagens capturadas"
+        } else "${s.photos.count { it != null }}/8 fotos · ${s.approved.size}/8 vistas confirmadas"
         feedback.text = state.message
         feedback.visibility = if (state.message.isEmpty()) View.GONE else View.VISIBLE
+        manualCard.visibility = if (s.automatic) View.GONE else View.VISIBLE
+        framesButton.visibility = if (s.automatic) View.VISIBLE else View.GONE
+        if (s.automatic) {
+            if (inspectKey.isNotEmpty()) {
+                inspectKey = ""
+                renderGeneration++
+                inspection = null
+                photo.setImageDrawable(null)
+                mask.setImageDrawable(null)
+            }
+            resultHint.text = if (s.model == null) "Captura parcial. Abra o escâner para fazer uma nova passagem ao redor da peça."
+                else "${s.triangles} triângulos · Escala relativa"
+            renderControls(state)
+            if (openModelOnArrival && !state.busy && s.model != null) {
+                openModelOnArrival = false
+                viewModel()
+            }
+            return
+        }
         val key = "${s.id}|${s.index}|${s.photos[s.index]}|${s.tolerance}"
         if (key != inspectKey) {
             inspectKey = key
@@ -251,6 +281,14 @@ class MainActivity : ComponentActivity() {
         val free = !state.busy && capture.stage !in setOf(CaptureStage.TAKING,CaptureStage.OPENING)
         enableTree(sessionButtons,free)
         filmBtn.visibility = if (store.filmFile(s) != null) View.VISIBLE else View.GONE
+        framesButton.isEnabled = free
+        inspectModel.isEnabled = free && s.model != null
+        exportModel.isEnabled = free && s.model != null
+        sendModel.isEnabled = free && s.model != null
+        settingsBtn.visibility = if (s.automatic) View.GONE else View.VISIBLE
+        generate.visibility = if (s.automatic) View.GONE else View.VISIBLE
+        cancel.visibility = if (state.busy && state.message.startsWith("Gerando no aparelho")) View.VISIBLE else View.GONE
+        if (s.automatic) return
         angles.forEach { it.isEnabled = free }
         cameraFrame.visibility = if (!s.synthetic && capture.stage != CaptureStage.CLOSED) View.VISIBLE else View.GONE
         cameraControls.visibility = if (s.synthetic) View.GONE else View.VISIBLE
@@ -263,21 +301,61 @@ class MainActivity : ComponentActivity() {
         approve.isEnabled = free && inspection?.mask != null && s.index !in s.approved
         generate.isEnabled = free && s.approved.size == 8
         settingsBtn.isEnabled = free
-        cancel.visibility = if (state.busy && state.message.startsWith("Gerando no aparelho")) View.VISIBLE else View.GONE
-        inspectModel.isEnabled = free && s.model != null
-        exportModel.isEnabled = free && s.model != null
-        sendModel.isEnabled = free && s.model != null
     }
     private fun closeCamera() { if (capture.stage != CaptureStage.CLOSED) capture.close() }
     private fun history() {
         val sessions = store.history()
         val names = sessions.map { s ->
-            val title = if (s.synthetic) "Exemplo sintético" else "Captura"
-            "$title · ${DateFormat.getDateTimeInstance(DateFormat.SHORT,DateFormat.SHORT).format(Date(s.created))} · ${s.approved.size}/8"
+            val title = when {
+                s.automatic && s.model != null -> "Modelo automático"
+                s.automatic -> "Escaneamento parcial"
+                s.synthetic -> "Exemplo sintético"
+                else -> "Captura"
+            }
+            val count = if (s.automatic) "${s.photos.size} img." else "${s.approved.size}/8"
+            "$title · ${DateFormat.getDateTimeInstance(DateFormat.SHORT,DateFormat.SHORT).format(Date(s.created))} · $count"
         }.toTypedArray()
         AlertDialog.Builder(this).setTitle("Retomar sessão").setItems(names) { _,i -> closeCamera(); store.resume(sessions[i].id) }
             .setNegativeButton("Voltar",null).show()
     }
+    private fun capturedImages() {
+        val session = store.state.value?.session?.takeIf { it.automatic } ?: return
+        val box = column().apply { setPadding(dp(12),0,dp(12),0) }
+        val status = label("",15,faded)
+        val image = ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_CENTER }
+        box.addView(image,LinearLayout.LayoutParams(-1,minOf(dp(270),resources.displayMetrics.heightPixels / 3)))
+        box.addView(status)
+        var index = 0
+        val previous = button("Anterior") { }
+        val next = button("Próxima") { }
+        var dismissed = false
+        fun load(i: Int) {
+            index = i
+            val name = "Imagem ${i+1} de ${session.photos.size}"
+            status.text = name
+            image.contentDescription = name
+            image.setImageDrawable(null)
+            previous.isEnabled = i > 0
+            next.isEnabled = i < session.photos.lastIndex
+            pool.execute {
+                val result = runCatching { store.capturedImage(session,i) }
+                runOnUiThread {
+                    if (isDestroyed || dismissed || index != i) {
+                        result.getOrNull()?.recycle()
+                    } else result.onSuccess { image.setImageBitmap(it) }.onFailure { status.text = "Imagem indisponível." }
+                }
+            }
+        }
+        previous.setOnClickListener { load(index-1) }
+        next.setOnClickListener { load(index+1) }
+        row(box,previous,next)
+        val dialog = AlertDialog.Builder(this).setTitle("Imagens do escaneamento").setView(box)
+            .setPositiveButton("Fechar",null).create()
+        dialog.setOnDismissListener { dismissed = true }
+        dialog.show()
+        load(0)
+    }
+
     private fun settings() {
         val s = store.state.value?.session ?: return
         val box = column().apply { setPadding(dp(20),dp(12),dp(20),0) }
@@ -301,12 +379,14 @@ class MainActivity : ComponentActivity() {
     }
     private fun viewModel() {
         val s = store.state.value?.session ?: return
-        if (s.model == null) return
+        if (s.model == null || loadingModel || visualDialog?.isShowing == true) return
+        loadingModel = true
         val file = store.modelFile(s,"obj")
         inspectModel.isEnabled = false
         pool.execute {
             val result = runCatching { file.bufferedReader().use { ObjGeometry.read(it) } }
             runOnUiThread {
+                loadingModel = false
                 if (isDestroyed || isFinishing || store.state.value?.session?.model != s.model) return@runOnUiThread
                 store.state.value?.let(::renderControls)
                 result.onSuccess { mesh ->
@@ -316,8 +396,9 @@ class MainActivity : ComponentActivity() {
                     val box = column()
                     box.addView(viewer,LinearLayout.LayoutParams(-1,minOf(dp(360),(resources.displayMetrics.heightPixels * .47).toInt())))
                     box.addView(label("Arraste para girar. Aproxime com dois dedos. ${mesh.triangles} triângulos.",15,faded))
-                    row(box,button("Girar −45°") { viewer.girar(-45f) },button("Girar +45°") { viewer.girar(45f) })
+                    row(box,button("Girar à esquerda") { viewer.girar(-45f) },button("Girar à direita") { viewer.girar(45f) })
                     row(box,button("Afastar") { viewer.aproximar(.8f) },button("Aproximar") { viewer.aproximar(1.25f) })
+                    if (s.automatic) row(box,button("Exportar") { formats(false) },button("Compartilhar") { formats(true) })
                     val body = ScrollView(this).apply { addView(box) }
                     val d = AlertDialog.Builder(this).setTitle("Modelo em 3D").setView(body).setPositiveButton("Fechar",null).create()
                     d.setOnDismissListener { viewer.onPause(); visual = null; visualDialog = null }
@@ -394,6 +475,7 @@ class MainActivity : ComponentActivity() {
     }
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
+        outState.putBoolean("ver-modelo", openModelOnArrival || loadingModel || visualDialog?.isShowing == true)
         outState.putString("destino-modelo",exportId); outState.putString("destino-formato",exportExt)
     }
     override fun onPause() { visual?.onPause(); super.onPause() }

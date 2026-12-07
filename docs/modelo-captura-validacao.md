@@ -1,6 +1,6 @@
 # Registro de captura e validação
 
-Copie esta página para uma nova ficha a cada série de oito posições. Anote os resultados enquanto executa o ensaio. Quando um campo não se aplicar, informe o motivo. A amostra sintética permite ensaiar o motor no computador ou no aparelho. Identifique uma captura física e uma entrada sintética em fichas distintas.
+Copie esta página para uma nova ficha a cada escaneamento. Anote os resultados enquanto executa o ensaio. Quando um campo não se aplicar, informe o motivo. A amostra sintética permite ensaiar o motor no computador ou no aparelho. Identifique uma captura física e uma entrada sintética em fichas distintas.
 
 ## Identificação e objetivo
 
@@ -8,7 +8,7 @@ Copie esta página para uma nova ficha a cada série de oito posições. Anote o
 | --- | --- |
 | ID escolhido para a sessão, data e responsável | |
 | Objetivo do modelo e pessoa que irá usá-lo | |
-| Origem das vistas: oito fotografias reais ou exemplo sintético | |
+| Origem das vistas (escaneamento livre, oito fotos manuais ou exemplo sintético) | |
 | Objeto, material, opacidade e detalhe assimétrico reconhecível | |
 | Aparelho, versão do Android, versão do app e commit/tag | |
 | Critério de aceite definido antes da captura | |
@@ -17,6 +17,8 @@ Copie esta página para uma nova ficha a cada série de oito posições. Anote o
 ## Bancada e aquisição
 
 Descreva a posição da câmera em relação à peça, a distância e a altura que procurou manter, o sentido de giro, o centro marcado, o apoio, o fundo e as fontes de luz. Registre se a imagem foi enquadrada com margem e se há reflexos, sombras ou objetos nos cantos.
+
+No escaneamento livre, anote quando a primeira prévia apareceu, se o modelo ganhou detalhe ao contornar a peça e em qual ponto a captura terminou. Marque abaixo apenas as posições que você escolheu comparar no ensaio manual.
 
 | Ângulo | Objeto inteiro? | Fundo nos quatro cantos? | Contorno e detalhe visível | Feita, refeita ou pendente |
 | --- | --- | --- | --- | --- |

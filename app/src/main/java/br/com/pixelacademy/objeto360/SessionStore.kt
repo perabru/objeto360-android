@@ -9,7 +9,9 @@ import android.os.Looper
 import android.util.AtomicFile
 import androidx.lifecycle.LiveData
 import androidx.lifecycle.MutableLiveData
+import br.com.pixelacademy.objeto360.motor.Malha
 import br.com.pixelacademy.objeto360.motor.MotorVisual
+import br.com.pixelacademy.objeto360.motor.Vista
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -31,8 +33,11 @@ data class ScanSession(
     val heightMm: Double? = null,
     val model: String? = null,
     val triangles: Int = 0,
-    val film: String? = null
-)
+    val film: String? = null,
+    val viewAngles: List<Double>? = null
+) {
+    val automatic: Boolean get() = viewAngles != null
+}
 data class ScanState(val session: ScanSession, val busy: Boolean = false, val message: String = "")
 data class Inspection(val photo: Bitmap, val mask: Bitmap?, val detail: String)
 
@@ -70,6 +75,7 @@ class SessionStore private constructor(context: Context) {
             .put("indice",s.index).put("tolerancia",s.tolerance).put("altura",s.heightMm ?: JSONObject.NULL)
             .put("modelo",s.model ?: JSONObject.NULL).put("triangulos",s.triangles)
             .put("filmagem",s.film ?: JSONObject.NULL)
+        s.viewAngles?.let { json.put("posicoes", JSONArray(it)) }
         val file = manifest(s.id)
         val stream = file.startWrite()
         try {
@@ -81,11 +87,14 @@ class SessionStore private constructor(context: Context) {
         val j = JSONObject(manifest(id).openRead().bufferedReader().use { it.readText() })
         val p = j.getJSONArray("fotos")
         val a = j.getJSONArray("confirmadas")
+        val angles = j.optJSONArray("posicoes")?.let { list -> List(list.length()) { list.getDouble(it) } }
+        val count = angles?.size ?: 8
+        require(count > 0 && p.length() == count)
         return ScanSession(id,j.getBoolean("exemplo"),j.getLong("criada"),
-            List(8) { if (p.isNull(it)) null else p.getString(it) }, (0 until a.length()).map { a.getInt(it) }.toSet(),
+            List(count) { if (p.isNull(it)) null else p.getString(it) }, (0 until a.length()).map { a.getInt(it) }.toSet(),
             j.getInt("indice"), j.getInt("tolerancia"), if (j.isNull("altura")) null else j.getDouble("altura"),
             if (j.isNull("modelo")) null else j.getString("modelo"),j.getInt("triangulos"),
-            if (j.isNull("filmagem")) null else j.getString("filmagem"))
+            if (j.isNull("filmagem")) null else j.getString("filmagem"), angles)
     }
     fun history(): List<ScanSession> = sessions.listFiles().orEmpty().mapNotNull {
         runCatching { read(it.name) }.getOrNull()
@@ -127,6 +136,82 @@ class SessionStore private constructor(context: Context) {
     }
     fun filmFile(session: ScanSession): File? = storedFilm(session.film)
 
+    private fun registerFilm(file: File): String {
+        require(file.parentFile?.canonicalFile == films.canonicalFile && storedFilm(file.name) != null) {
+            "O arquivo de vídeo não está disponível."
+        }
+        val saved = prefs.getStringSet("filmagens-salvas", emptySet()).orEmpty() + file.name
+        prefs.edit().putStringSet("filmagens-salvas", saved).putString("ultima-filmagem", file.name).apply()
+        return file.name
+    }
+
+    /** A captura automática conserva a filmagem e as vistas mesmo quando a cobertura é insuficiente. */
+    fun finishAutoScan(views: List<Vista>, mesh: Malha?, film: File?, detail: String = "", onReady: (Boolean) -> Unit) {
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            main.post { finishAutoScan(views, mesh, film, detail, onReady) }
+            return
+        }
+        val before = requireNotNull(mutable.value)
+        if (before.busy) {
+            pendingFilms.addLast { finishAutoScan(views, mesh, film, detail, onReady) }
+            return
+        }
+        mutable.value = before.copy(busy = true, message = "Salvando o escaneamento…")
+        work.execute {
+            val video = film?.let {
+                runCatching { FilmFrames(it).use { _ -> registerFilm(it) } }.getOrNull()
+            }
+            var modelError: String? = null
+            val result = runCatching {
+                if (views.isEmpty()) null else saveAutoSession(views, mesh, video) { modelError = it }
+            }
+            val session = result.getOrNull()
+            val ready = session?.model != null
+            val message = buildList {
+                when {
+                    result.isFailure -> add(result.exceptionOrNull()?.localizedMessage ?: "Falha ao salvar o escaneamento.")
+                    ready -> add("Modelo 3D salvo.")
+                    else -> {
+                        if (session != null) add("Escaneamento parcial salvo.")
+                        add(modelError ?: detail.ifBlank { "Faltaram vistas distintas da peça para formar o modelo." })
+                    }
+                }
+                if (!ready && video != null) add("Filmagem disponível na bancada.")
+                if (film != null && video == null) add("O vídeo não pôde ser aberto.")
+            }.joinToString(" ")
+            main.post {
+                finish(ScanState(session ?: before.session, message = message))
+                onReady(ready)
+            }
+        }
+    }
+
+    private fun saveAutoSession(views: List<Vista>, mesh: Malha?, video: String?, onModelFailure: (String) -> Unit): ScanSession {
+        val session = ScanSession(film = video, viewAngles = views.map { it.anguloGraus })
+        var key: String? = null
+        try {
+            val photos = views.mapIndexed { i, view ->
+                val bitmap = VistaImagem.foto(view)
+                try { storePhoto(session, i, bitmap) } finally { bitmap.recycle() }
+            }
+            if (mesh != null) {
+                try {
+                    key = writeModel(mesh)
+                } catch (e: Exception) {
+                    onModelFailure("Falha ao salvar o modelo. ${e.localizedMessage.orEmpty()}")
+                }
+            }
+            val result = session.copy(photos = photos, model = key, triangles = if (key != null) requireNotNull(mesh).faces.size else 0)
+            save(result)
+            prefs.edit().putString("atual", result.id).apply()
+            return result
+        } catch (e: Exception) {
+            key?.let { File(models, it).deleteRecursively() }
+            folder(session.id).deleteRecursively()
+            throw e
+        }
+    }
+
     /** Um clipe parcial continua disponível para reprodução; só uma volta completa abre uma sessão nova. */
     fun importFilm(file: File, durationMs: Long, complete: Boolean, onReady: (Boolean) -> Unit) {
         if (Looper.myLooper() != Looper.getMainLooper()) {
@@ -148,8 +233,7 @@ class SessionStore private constructor(context: Context) {
                     "O arquivo de vídeo não está disponível."
                 }
                 FilmFrames(file).use { frames ->
-                    val saved = prefs.getStringSet("filmagens-salvas", emptySet()).orEmpty() + file.name
-                    prefs.edit().putStringSet("filmagens-salvas", saved).putString("ultima-filmagem", file.name).apply()
+                    registerFilm(file)
                     // O contador do Recorder pode terminar antes do último quadro exibido pelo MP4.
                     if (complete) {
                         frames.scanTimes()?.let { times ->
@@ -229,7 +313,7 @@ class SessionStore private constructor(context: Context) {
     }
     private fun storePhoto(s: ScanSession, index: Int, bitmap: Bitmap): String {
         val dir = folder(s.id).apply { mkdirs() }
-        val file = File(dir, "vista-${index * 45}-${UUID.randomUUID()}.png")
+        val file = File(dir, "vista-${index}-${UUID.randomUUID()}.png")
         file.outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG,100,it)) { "Falha ao guardar a imagem." } }
         return file.name
     }
@@ -244,6 +328,8 @@ class SessionStore private constructor(context: Context) {
         val name = requireNotNull(s.photos[i]) { "Falta a foto de ${i*45}°." }
         return requireNotNull(BitmapFactory.decodeFile(File(folder(s.id),name).path)) { "Foto ausente na sessão." }
     }
+    fun capturedImage(s: ScanSession, index: Int): Bitmap = image(s,index)
+
     fun inspect(s: ScanSession): Inspection? {
         if (s.photos[s.index] == null) return null
         val bmp = image(s,s.index)
@@ -279,22 +365,28 @@ class SessionStore private constructor(context: Context) {
                 try { VistaImagem.vista(bmp,i*45) } finally { bmp.recycle() }
             }
             val mesh = MotorVisual.reconstruir(views,40,s.tolerance,s.heightMm,::cancelled)
-            val key = UUID.randomUUID().toString()
-            val dir = File(models,key)
-            check(dir.mkdir()) { "Não foi possível criar a pasta do modelo." }
-            try {
-                fun write(ext: String, writer: (OutputStream) -> Unit) {
-                    cancelled()
-                    File(dir,"objeto360.$ext").outputStream().buffered().use(writer)
-                }
-                write("obj") { MotorVisual.escreverObj(mesh,it) }
-                write("stl") { MotorVisual.escreverStl(mesh,it) }
-                write("glb") { MotorVisual.escreverGlb(mesh,it) }
-                cancelled()
-            } catch (e: Exception) { dir.deleteRecursively(); throw e }
-            s.copy(model = key,triangles = mesh.faces.size)
+            s.copy(model = writeModel(mesh,::cancelled), triangles = mesh.faces.size)
         }
     }
+
+    private fun writeModel(mesh: Malha, checkCancelled: () -> Unit = {}): String {
+        require(mesh.vertices.isNotEmpty() && mesh.faces.isNotEmpty()) { "O modelo não contém uma superfície." }
+        val key = UUID.randomUUID().toString()
+        val dir = File(models,key)
+        check(dir.mkdir()) { "Não foi possível criar a pasta do modelo." }
+        try {
+            fun write(ext: String, writer: (OutputStream) -> Unit) {
+                checkCancelled()
+                File(dir,"objeto360.$ext").outputStream().buffered().use(writer)
+            }
+            write("obj") { MotorVisual.escreverObj(mesh,it) }
+            write("stl") { MotorVisual.escreverStl(mesh,it) }
+            write("glb") { MotorVisual.escreverGlb(mesh,it) }
+            checkCancelled()
+        } catch (e: Exception) { dir.deleteRecursively(); throw e }
+        return key
+    }
+
     fun cancel() { cancelFlag.set(true) }
     fun modelFile(s: ScanSession, ext: String): File {
         require(ext in setOf("obj","stl","glb"))

@@ -116,11 +116,32 @@ object MotorVisual {
         alturaMm: Double? = null,
         verificarCancelamento: () -> Unit = {},
     ): Malha {
+        require(mascaras.size in 8..64) { "Use entre 8 e 64 vistas ao redor da peça." }
+        val ordem = mascaras.map { ((it.anguloGraus % 360.0) + 360.0) % 360.0 }.sorted()
+        for (i in ordem.indices) {
+            val proximo = if (i == ordem.lastIndex) ordem.first() + 360.0 else ordem[i + 1]
+            require(proximo - ordem[i] in 1.0..60.0) {
+                "Distribua os ângulos pela volta completa. Evite vistas repetidas e lacunas maiores que 60°."
+            }
+        }
+        return esculpir(mascaras, List(mascaras.size) { 0.0 }, resolucao, alturaMm, verificarCancelamento)
+    }
+
+    /** Projeção ortográfica para vistas livres. Elevação é a inclinação da linha de visão da câmera. */
+    internal fun reconstruirParcial(mascaras: List<Mascara>, elevacoes: List<Double>, resolucao: Int): Malha {
+        require(mascaras.size in 2..64 && elevacoes.size == mascaras.size)
+        require(elevacoes.all { it.isFinite() && abs(it) < 80.0 })
+        return esculpir(mascaras, elevacoes, resolucao, null) {}
+    }
+
+    private fun esculpir(
+        mascaras: List<Mascara>, elevacoes: List<Double>, resolucao: Int, alturaMm: Double?,
+        verificarCancelamento: () -> Unit,
+    ): Malha {
         require(resolucao in 16..72) { "Use resolução entre 16 e 72 células por eixo." }
         require(alturaMm == null || (alturaMm.isFinite() && alturaMm in 0.001..1_000_000.0)) {
             "Informe altura física entre 0,001 e 1.000.000 mm, ou deixe a escala relativa."
         }
-        require(mascaras.size in 8..64) { "Use entre 8 e 64 vistas ao redor da peça." }
         val largura = mascaras.first().largura
         val altura = mascaras.first().altura
         val cx = largura / 2.0
@@ -139,13 +160,9 @@ object MotorVisual {
         }
         // Uma única origem, um único passo físico e a mesma escala para todas as projeções.
         val angulos = mascaras.map { ((it.anguloGraus % 360.0) + 360.0) % 360.0 }
-        val ordem = angulos.sorted()
-        for (i in ordem.indices) {
-            val proximo = if (i == ordem.lastIndex) ordem.first() + 360.0 else ordem[i + 1]
-            require(proximo - ordem[i] in 1.0..60.0) {
-                "Distribua os ângulos pela volta completa. Evite vistas repetidas e lacunas maiores que 60°."
-            }
-        }
+        val elevCos = elevacoes.map { cos(it * PI / 180.0) }
+        val elevSin = elevacoes.map { sin(it * PI / 180.0) }
+        val horizontais = elevacoes.all { it == 0.0 }
         val cossenos = angulos.map { cos(it * PI / 180.0) }
         val senos = angulos.map { sin(it * PI / 180.0) }
         // sqrt(2) é limite conservador para eixos diagonais em séries sem vista exatamente a 0°.
@@ -155,13 +172,17 @@ object MotorVisual {
         val ocupada = BooleanArray(n * n * n)
         for (y in 0 until n) {
             verificarCancelamento()
-            val v = floor(cy - centros[y]).toInt()
-            if (v !in 0 until altura) continue
+            val linha = floor(cy - centros[y]).toInt()
+            if (horizontais && linha !in 0 until altura) continue
             for (z in 0 until n) for (x in 0 until n) {
                 var dentro = true
                 for (j in mascaras.indices) {
                     val u = floor(cx + centros[x] * cossenos[j] + centros[z] * senos[j]).toInt()
-                    if (u !in 0 until largura || !mascaras[j].pixels[v * largura + u]) {
+                    val v = if (horizontais) linha else {
+                        val pertoDaCamera = centros[z] * cossenos[j] - centros[x] * senos[j]
+                        floor(cy - centros[y] * elevCos[j] - pertoDaCamera * elevSin[j]).toInt()
+                    }
+                    if (u !in 0 until largura || v !in 0 until altura || !mascaras[j].pixels[v * largura + u]) {
                         dentro = false
                         break
                     }

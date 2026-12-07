@@ -1,13 +1,13 @@
 # Objeto360 para Android
 
-Aponte o celular para uma peça sobre uma base giratória. A câmera grava um MP4 e extrai oito vistas em intervalos guiados. Você compara os contornos e gera a superfície no próprio aparelho. O exemplo sintético permite percorrer esse caminho no emulador antes de preparar a bancada. O projeto usa Kotlin, CameraX e OpenGL ES.
+O Objeto360 reconstrói a superfície de uma peça a partir dos contornos observados por uma câmera em movimento. O visor combina imagens do CameraX e orientação do aparelho para selecionar pontos de vista e mostrar a superfície enquanto você escaneia. Um exemplo sintético na bancada permite experimentar a inspeção e a exportação antes da primeira captura.
 
 ## Abra e execute
 
 1. Clone o repositório no Android Studio ou extraia o ZIP e use **Open**. A pasta a abrir é a raiz que contém `settings.gradle.kts`, `gradlew` e `app/`. Para atualizar um clone antigo, consulte as [instruções de importação](../README.md). Se o Studio perguntar sobre o Gradle, use o **Gradle Wrapper** do projeto.
 2. Em **SDK Manager**, instale **Android SDK Platform 35**. Em **Settings → Build, Execution, Deployment → Build Tools → Gradle**, selecione o JDK 17 para o Gradle. O projeto usa Gradle 8.9, Android Gradle Plugin 8.7.3 e Kotlin 2.1.20. A primeira sincronização precisa de acesso aos repositórios de dependências.
 3. Em **Device Manager**, crie um dispositivo virtual com Android 8.0 (API 26) ou posterior e gráficos em modo automático. Outra opção é conectar um celular com depuração USB e aceitar o pareamento no aparelho.
-4. Selecione o dispositivo e a configuração **app**, depois clique em **Run ▶**. O visor abre diretamente e pede permissão para usar a câmera na primeira execução. A gravação silenciosa começa assim que a câmera fica disponível. A reconstrução e a exportação funcionam offline.
+4. Selecione o dispositivo e a configuração **app**, depois clique em **Run ▶**. O visor abre diretamente e pede permissão para usar a câmera na primeira execução. Enquadre a peça no visor e toque em **Iniciar escaneamento** para começar. A reconstrução e a exportação funcionam offline.
 
 ### Pelo terminal do Android Studio
 
@@ -33,13 +33,13 @@ O resumo dos testes fica em `app/build/reports/tests/testDebugUnitTest/index.htm
 4. Feche a prévia, toque em **Exportar arquivo**, escolha **OBJ** e selecione uma pasta. Repita para **STL** e **GLB**. O compartilhamento abre o seletor de aplicativos do Android e concede ao destino acesso ao arquivo escolhido.
 5. Para testar uma escala conhecida, abra **Ajustar silhueta e escala**, informe **50** no campo de altura em milímetros e gere novamente. O OBJ passa a ter altura de 50 unidades numéricas em mm. A altura correspondente no GLB é 0,05 m. A apresentação em tela reenquadra a malha para o espaço disponível.
 
-## Filme a volta
+## Caminhe ao redor da peça
 
-Prepare a bancada antes de abrir o app. Após o indicador **GRAVANDO**, há quatro segundos para centralizar a peça. A primeira posição é 0°. Em cada posição seguinte, o visor indica quando girar e quando segurar a base. Deixe-a parada na segunda metade de cada intervalo de cinco segundos. O aplicativo seleciona um quadro dessa pausa. O ângulo mostrado corresponde à marca que você deve alinhar na base. A câmera não mede a rotação da peça.
+Deixe a peça imóvel e prepare espaço para caminhar. Aproxime a câmera até distinguir o contorno, mantendo fundo visível dos quatro lados. Toque em **Iniciar escaneamento** e mova-se ao redor da peça. Mantenha-a centralizada e a lente aproximadamente na altura do seu centro. Você pode desacelerar para enquadrar um detalhe. O app usa a direção observada pelos sensores para associar cada imagem a uma posição relativa.
 
-A tomada completa dura aproximadamente 44 segundos. O visor deve acompanhar toda a peça, com margem. Ao terminar, a bancada apresenta as oito imagens. Se elas parecerem iguais ou algum contorno tocar a borda, confira esse ângulo e refaça a vista se necessário. Use **Ver filmagem desta sessão** para rever o giro.
+O indicador de cobertura avança conforme aparecem novos lados com contorno legível. Parar no mesmo lugar não acrescenta informação sobre as superfícies escondidas. Quando várias vistas revelam a profundidade, surge uma prévia da malha. Continue até chegar ao outro lado do objeto: por exemplo, a alça de uma caneca pode se confundir com o corpo até ser vista de perfil. A superfície externa reconstruída pode preencher o vão da alça se ele ficou oculto nas silhuetas.
 
-Para parar antes, toque em **Parar e salvar**. A gravação também é finalizada ao deixar a tela. Use **Ver filmagem → Salvar MP4** para copiar o clipe para uma pasta escolhida por você. Para rever tomadas anteriores, inclusive trechos parciais, use **Bancada → Filmagens salvas**. As sessões de reconstrução ficam em **Retomar sessão**.
+Ao completar a cobertura, o aplicativo prepara o modelo e abre a inspeção em 3D. Com vistas suficientes para dar profundidade à peça, **Concluir e ver modelo** permite terminar antes. **Encerrar captura** guarda as imagens disponíveis quando ainda faltam superfícies para formar o modelo. O resultado também fica no histórico da bancada. Quando a câmera permite gravar vídeo junto da análise, a filmagem silenciosa pode ser revista em **Bancada → Filmagens salvas**. **Salvar MP4** copia a filmagem para a pasta escolhida.
 
 ## Fotografe manualmente ou corrija uma vista
 
@@ -55,7 +55,7 @@ Use uma peça opaca com silhueta legível, por exemplo um pequeno bloco de madei
 
 O motor usa os quatro cantos de cada foto para estimar a cor do fundo. A tolerância decide a diferença mínima de cor que coloca um pixel dentro da silhueta. Aumentar esse valor pode retirar parte do objeto. Diminuí-lo pode incluir ruído e sombras. Alterar a tolerância exige conferir de novo as oito vistas. A calibração pela altura só altera a escala do resultado.
 
-A grade tem 40 células por eixo. Para cada célula, o motor calcula sua projeção nos oito ângulos e a conserva quando todas as silhuetas cobrem o ponto projetado. As faces expostas das células conservadas formam a malha. Reentrâncias invisíveis nos contornos ficam preenchidas. Uma superfície com linhas retas pode apresentar degraus. A geometria assume projeções aproximadamente ortográficas e eixo centrado na imagem. Meça uma segunda dimensão da peça para avaliar o erro da sua captura.
+No exercício manual, a grade tem 40 células por eixo. Para cada célula, o motor calcula sua projeção nas oito vistas e a conserva quando todas as silhuetas cobrem o ponto projetado. As faces expostas das células conservadas formam a malha. Reentrâncias invisíveis nos contornos ficam preenchidas. Uma superfície com linhas retas pode apresentar degraus. A geometria assume projeções aproximadamente ortográficas e eixo centrado na imagem. Meça uma segunda dimensão da peça para avaliar o erro da sua captura.
 
 | Sintoma | O que conferir |
 | --- | --- |
@@ -72,7 +72,8 @@ A pasta `app/src/main/java/br/com/pixelacademy/objeto360/` contém os componente
 
 | Arquivo | Onde observar |
 | --- | --- |
-| `FilmActivity.kt`, `FilmCamera.kt` e `CaptureTimeline.kt` | Apresentam o visor e as instruções por ângulo. CameraX grava vídeo e prévia no primeiro plano. |
+| `FilmActivity.kt` e `FilmCamera.kt` | Exibem o visor, iniciam a captura por botão e conectam os quadros da câmera à reconstrução progressiva. |
+| `AutoScanEngine.kt` | Aceita novas vistas a partir da orientação do celular e atualiza a geometria do objeto. |
 | `FilmFrames.kt` e `FilmPlaybackActivity.kt` | Extraem os quadros do MP4 e permitem reproduzir e exportar a filmagem. |
 | `MainActivity.kt` | Abre sessões, acompanha as oito vistas e orienta revisão, exportação, escala e prévia. |
 | `CaptureController.kt` | Solicita os recursos da câmera traseira, vincula Preview e ImageCapture ao ciclo de vida e salva uma foto por disparo. |
