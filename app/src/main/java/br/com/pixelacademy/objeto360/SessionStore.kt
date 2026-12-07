@@ -159,6 +159,7 @@ class SessionStore private constructor(context: Context) {
                 }
                 val session = imported
                 message = when {
+                    session == null && complete -> "Filmagem salva. Faltaram quadros em uma das pausas. Ilumine a peça e repita a volta."
                     session == null -> "Filmagem parcial salva. Faça uma volta completa para obter as oito vistas."
                     session.approved.size == 8 -> "Oito vistas extraídas e validadas. Confira os ângulos antes de gerar o modelo."
                     session.approved.isEmpty() -> "Verifique o fundo, o contraste e se a peça girou. Confira as oito vistas."

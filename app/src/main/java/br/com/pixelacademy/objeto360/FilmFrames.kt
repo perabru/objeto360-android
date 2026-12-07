@@ -15,6 +15,10 @@ import java.io.File
 internal class FilmFrames(private val file: File) : Closeable {
     private val video = MediaMetadataRetriever()
     val durationMs: Long
+    private val rotation: Int
+    private var planned = emptyList<Long>()
+    private var sequential = false
+    private var decoded: MutableMap<Long, Bitmap>? = null
 
     init {
         try {
@@ -22,6 +26,7 @@ internal class FilmFrames(private val file: File) : Closeable {
             require(video.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_VIDEO) == "yes") {
                 "A filmagem não contém uma faixa de vídeo."
             }
+            rotation = video.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
             durationMs = video.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0
             require(durationMs > 0) { "A filmagem terminou antes do primeiro quadro válido." }
         } catch (e: Exception) {
@@ -43,7 +48,10 @@ internal class FilmFrames(private val file: File) : Closeable {
                 timestamps.add(extractor.sampleTime / 1000)
                 if (!extractor.advance()) break
             }
-            return FilmFrameChecks.sampleTimes(durationMs, timestamps)
+            val times = FilmFrameChecks.sampleTimes(durationMs, timestamps) ?: return null
+            planned = times
+            sequential = timestamps.size * 1000L < durationMs * 3
+            return times
         } finally {
             extractor.release()
         }
@@ -54,12 +62,15 @@ internal class FilmFrames(private val file: File) : Closeable {
         // CLOSEST busca o quadro do instante indicado, inclusive entre dois quadros-chave.
         val timeUs = timeMs * 1000
         val mode = MediaMetadataRetriever.OPTION_CLOSEST
-        val bitmap = if (Build.VERSION.SDK_INT >= 27) {
-            video.getScaledFrameAtTime(timeUs, mode, 512, 512)
-        } else {
-            video.getFrameAtTime(timeUs, mode)
+        val frame = if (sequential) null else try {
+            if (Build.VERSION.SDK_INT >= 27) video.getScaledFrameAtTime(timeUs, mode, 512, 512)
+            else video.getFrameAtTime(timeUs, mode)
+        } catch (_: RuntimeException) { null }
+        if (frame == null) {
+            sequential = true
+            val frames = decoded ?: SequentialFilmFrames.decode(file, rotation, planned.filter { it >= timeMs }).also { decoded = it }
+            return requireNotNull(frames.remove(timeMs)) { "O Android não conseguiu ler o quadro em ${timeMs / 1000} s." }
         }
-        val frame = requireNotNull(bitmap) { "O Android não conseguiu ler o quadro em ${timeMs / 1000} s." }
         try {
             val side = minOf(frame.width, frame.height)
             val left = (frame.width - side) / 2
@@ -74,5 +85,8 @@ internal class FilmFrames(private val file: File) : Closeable {
         }
     }
 
-    override fun close() = video.release()
+    override fun close() {
+        decoded?.values?.forEach(Bitmap::recycle)
+        video.release()
+    }
 }
