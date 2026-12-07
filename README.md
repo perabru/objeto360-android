@@ -42,8 +42,8 @@ O aviso **Android Gradle build script found: android** corresponde à organizaç
 
 ## Downloads e material do curso
 
-- [Baixar o projeto pronto para Android Studio em ZIP](https://github.com/perabru/objeto360-android/releases/download/v1.1.0/Objeto360-Android-Studio.zip)
-- [Instalar o APK de laboratório em um aparelho com Android 8 ou superior](https://github.com/perabru/objeto360-android/releases/download/v1.1.0/Objeto360-laboratorio.apk)
+- [Baixar o projeto pronto para Android Studio em ZIP](https://github.com/perabru/objeto360-android/releases/download/v1.1.1/Objeto360-Android-Studio.zip)
+- [Instalar o APK de laboratório em um aparelho com Android 8 ou superior](https://github.com/perabru/objeto360-android/releases/download/v1.1.1/Objeto360-laboratorio.apk)
 - [Acompanhar as aulas na Pixel Academy](https://perabru.github.io/pixel-academy/#curso/scanner-3d-celular-ia)
 - [Roteiro do aplicativo, bancada, testes e formatos](docs/aplicativo.md)
 - [Construa a aplicação no Android Studio](docs/construa-no-studio.md)
@@ -70,3 +70,4 @@ Para esse marco antigo, abra `../objeto360-motor/android` em outra janela do And
 | `v1.0.0` | Acessar o aplicativo, os guias de bancada e Git e o workflow que executa testes, lint e montagem. |
 | `v1.0.1` | Clonar o repositório e abrir o projeto Gradle diretamente na raiz. |
 | `v1.1.0` | Filmar uma volta guiada e extrair oito vistas automaticamente. |
+| `v1.1.1` | Aproveitar a última vista da volta também em câmeras de baixa taxa de quadros. |

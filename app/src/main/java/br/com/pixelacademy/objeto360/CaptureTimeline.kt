@@ -15,6 +15,10 @@ object CaptureTimeline {
 
     fun completedViews(ms: Long): Int = SAMPLE_MS.count { ms >= it + FRAME_MARGIN_MS }
 
+    // O limite do gravador pode cair entre quadros. O decodificador confere a janela final no MP4.
+    fun reachedLastView(lastFrameMs: Long, durationLimitReached: Boolean): Boolean =
+        durationLimitReached || completedViews(lastFrameMs) == SAMPLE_MS.size
+
     fun instruction(ms: Long): String {
         if (ms < PREPARE_MS) return "Enquadre a peça e mantenha o celular fixo."
         if (ms >= END_MS) return "Volta concluída."

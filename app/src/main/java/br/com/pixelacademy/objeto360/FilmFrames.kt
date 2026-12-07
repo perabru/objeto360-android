@@ -4,13 +4,15 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Rect
+import android.media.MediaExtractor
+import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
 import android.os.Build
 import java.io.Closeable
 import java.io.File
 
 /** O retriever aplica a orientação de exibição do MP4 antes do recorte quadrado usado pelo visor. */
-internal class FilmFrames(file: File) : Closeable {
+internal class FilmFrames(private val file: File) : Closeable {
     private val video = MediaMetadataRetriever()
     val durationMs: Long
 
@@ -25,6 +27,25 @@ internal class FilmFrames(file: File) : Closeable {
         } catch (e: Exception) {
             video.release()
             throw e
+        }
+    }
+
+    fun scanTimes(): List<Long>? {
+        val extractor = MediaExtractor()
+        try {
+            extractor.setDataSource(file.path)
+            val track = (0 until extractor.trackCount).firstOrNull {
+                extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("video/") == true
+            } ?: return null
+            extractor.selectTrack(track)
+            val timestamps = ArrayList<Long>()
+            while (extractor.sampleTime >= 0) {
+                timestamps.add(extractor.sampleTime / 1000)
+                if (!extractor.advance()) break
+            }
+            return FilmFrameChecks.sampleTimes(durationMs, timestamps)
+        } finally {
+            extractor.release()
         }
     }
 

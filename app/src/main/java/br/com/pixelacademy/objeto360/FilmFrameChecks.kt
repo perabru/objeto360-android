@@ -7,6 +7,18 @@ import kotlin.math.abs
 internal object FilmFrameChecks {
     private const val GRID = 16
 
+    /** A janela de 900 ms em torno de cada amostra está inteiramente na pausa do giro. */
+    fun sampleTimes(containerMs: Long, frameTimesMs: List<Long>): List<Long>? {
+        val times = ArrayList<Long>(CaptureTimeline.SAMPLE_MS.size)
+        for (target in CaptureTimeline.SAMPLE_MS) {
+            val closest = frameTimesMs.asSequence()
+                .filter { it in 0 until containerMs && abs(it - target) <= 900L }
+                .minByOrNull { abs(it - target) } ?: return null
+            times.add(closest)
+        }
+        return times
+    }
+
     fun signature(view: Vista): IntArray {
         val result = IntArray(GRID * GRID * 3)
         for (row in 0 until GRID) for (col in 0 until GRID) {

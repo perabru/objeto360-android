@@ -131,7 +131,8 @@ class FilmCamera(
                 else -> false
             }
             if (usable && duration > 0 && file.length() > 0) {
-                val complete = CaptureTimeline.completedViews(duration) == CaptureTimeline.SAMPLE_MS.size
+                val complete = CaptureTimeline.reachedLastView(duration,
+                    durationLimitReached = event.error == VideoRecordEvent.Finalize.ERROR_DURATION_LIMIT_REACHED)
                 update(FilmPhase.CLOSED, duration, if (complete) "Filmagem concluída." else "Trecho gravado.")
                 // A Activity pode já ter saído. A entrega ao armazenamento continua válida.
                 onFinished(file, duration, complete)

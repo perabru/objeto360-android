@@ -5,6 +5,12 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CaptureTimelineTest {
+    @Test fun limiteDoGravadorPodeCairEntreDoisQuadros() {
+        assertTrue(CaptureTimeline.reachedLastView(42_387, durationLimitReached = true))
+        assertEquals(false, CaptureTimeline.reachedLastView(32_000, durationLimitReached = false))
+        assertTrue(CaptureTimeline.reachedLastView(43_550, durationLimitReached = false))
+    }
+
     @Test fun capturaOitoVistasUmaPorParada() {
         assertEquals(8, CaptureTimeline.SAMPLE_MS.distinct().size)
         CaptureTimeline.SAMPLE_MS.forEachIndexed { i, sample ->

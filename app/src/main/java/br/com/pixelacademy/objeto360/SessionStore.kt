@@ -150,8 +150,11 @@ class SessionStore private constructor(context: Context) {
                 FilmFrames(file).use { frames ->
                     val saved = prefs.getStringSet("filmagens-salvas", emptySet()).orEmpty() + file.name
                     prefs.edit().putStringSet("filmagens-salvas", saved).putString("ultima-filmagem", file.name).apply()
-                    if (complete && minOf(durationMs, frames.durationMs) > CaptureTimeline.SAMPLE_MS.last()) {
-                        imported = makeFilmSession(before.session, file, frames)
+                    // O contador do Recorder pode terminar antes do último quadro exibido pelo MP4.
+                    if (complete) {
+                        frames.scanTimes()?.let { times ->
+                            imported = makeFilmSession(before.session, file, frames, times)
+                        }
                     }
                 }
                 val session = imported
@@ -173,13 +176,13 @@ class SessionStore private constructor(context: Context) {
         }
     }
 
-    private fun makeFilmSession(prior: ScanSession, file: File, frames: FilmFrames): ScanSession {
+    private fun makeFilmSession(prior: ScanSession, file: File, frames: FilmFrames, times: List<Long>): ScanSession {
         val session = ScanSession(tolerance = prior.tolerance, film = file.name)
         // A escala física pertence à peça anterior; a nova tomada começa em unidades relativas.
         val approved = mutableSetOf<Int>()
         val signatures = mutableListOf<IntArray>()
         try {
-            val photos = CaptureTimeline.SAMPLE_MS.mapIndexed { index, time ->
+            val photos = times.mapIndexed { index, time ->
                 val photo = frames.squareAt(time)
                 try {
                     val view = VistaImagem.vista(photo, index * 45)
